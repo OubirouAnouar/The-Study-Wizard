@@ -1,0 +1,48 @@
+@startuml
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 13
+skinparam defaultFontColor #193342
+skinparam ArrowColor #476274
+skinparam stereotypeFontColor #476274
+skinparam componentStyle rectangle
+skinparam ParticipantBackgroundColor #E6EFF5
+skinparam ParticipantBorderColor #537186
+skinparam DatabaseBackgroundColor #E6F2ED
+skinparam DatabaseBorderColor #57796D
+skinparam sequenceGroupBackgroundColor #EDF2F5
+hide footbox
+title The Study Wizard — Import synchrone d’un PDF
+autonumber
+actor "Étudiant" as E
+participant "Frontend" as F
+participant "API Gateway" as G
+database "PostgreSQL" as P
+collections "Volume PDF" as V
+participant "Ingestion Service" as I
+database "Qdrant" as Q
+E -> F : Sélectionner le module et le PDF
+F -> G : POST /api/v1/courses/{course_id}/documents\nJeton et fichier multipart
+G -> P : Vérifier le propriétaire du module
+P --> G : Module autorisé
+G -> G : Valider taille, type et signature
+G -> P : Réserver document_id, état indexing
+G -> V : Écrire le PDF sous sa clé interne
+G -> I : POST /internal/v1/index\nOctets, user_id, course_id, document_id
+I -> I : Extraire le texte par page et le découper
+I -> I : Encoder les passages avec le profil commun
+I -> Q : Écrire les points et attendre confirmation
+alt Toutes les écritures sont confirmées
+  Q --> I : Confirmation
+  I --> G : 200 · document_id, chunk_count
+  G -> P : Valider ready et chunk_count
+  G --> F : 201 · Document
+  F --> E : Document disponible
+else Indexation indisponible ou délai dépassé
+  I --> G : 503 ou 504 (ou échéance côté passerelle)
+  G -> P : Marquer failed et consigner le code
+  G --> F : 503 ou 504 · erreur et document_id
+  F --> E : Import échoué, état consultable
+end
+@enduml

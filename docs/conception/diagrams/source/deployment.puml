@@ -1,0 +1,57 @@
+@startuml
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 13
+skinparam defaultFontColor #193342
+skinparam ArrowColor #476274
+skinparam stereotypeFontColor #476274
+skinparam componentStyle rectangle
+skinparam ParticipantBackgroundColor #E6EFF5
+skinparam ParticipantBorderColor #537186
+skinparam DatabaseBackgroundColor #E6F2ED
+skinparam DatabaseBorderColor #57796D
+skinparam sequenceGroupBackgroundColor #EDF2F5
+title The Study Wizard — Déploiement Compose de démonstration
+actor "Étudiant" as E
+node "Poste étudiant" {
+  artifact "Navigateur\nFrontend React" as B
+}
+node "Machine hôte" {
+  node "Docker Engine" {
+    frame "Réseau Docker · the-study-wizard" {
+      node "Frontend\nserveur web · 80" as F #F1F3F5
+      node "API Gateway\n8000" as G #DBEAF3
+      node "Ingestion Service\n8001" as I #E6EFF5
+      node "Retrieval Service\n8002" as R #E6EFF5
+      node "Generation Service\n8003" as S #E6EFF5
+      database "PostgreSQL\n5432" as P
+      database "Qdrant\n6333" as Q
+      node "Fournisseur LLM\nOllama · 11434 (option)" as LocalLLM #F1F3F5
+    }
+    folder "pdf_data" as V
+    folder "postgres_data" as VP
+    folder "qdrant_data" as VQ
+  }
+}
+cloud "Fournisseur LLM\nAPI distante (option)" as RemoteLLM
+E --> B
+B --> F : HTTP · 8080 → 80\nfichiers statiques
+B --> G : HTTP · 8000 → 8000\nAPI publique
+G --> I : HTTP
+G --> R : HTTP
+G --> S : HTTP
+G --> P : SQL
+I --> Q : HTTP
+R --> Q : HTTP
+S ..> LocalLLM : HTTP
+S ..> RemoteLLM : HTTPS
+G --> V : montage
+P --> VP : montage
+Q --> VQ : montage
+legend bottom
+Chaque composant dans le réseau représente un conteneur distinct.
+Les ports publiés sont liés à la boucle locale. Le navigateur de démonstration
+s’exécute sur le même poste que Docker. Un seul fournisseur LLM est sélectionné.
+endlegend
+@enduml

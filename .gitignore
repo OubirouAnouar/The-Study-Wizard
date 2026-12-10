@@ -1,0 +1,48 @@
+# Environnement Python et IDE
+.venv/
+.idea/
+*.iml
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Configuration locale et secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Frontend et compilation
+node_modules/
+dist/
+build/
+
+# Documents et données de travail
+*.pdf
+*.PDF
+/data/uploads/*
+!/data/uploads/.gitkeep
+/data/processed/*
+!/data/processed/.gitkeep
+/infrastructure/postgres/data/
+/infrastructure/qdrant/storage/
+/pgdata/
+/qdrant_storage/
+
+# Modèles et caches locaux
+.cache/
+.huggingface/
+.ollama/
+model_cache/
+
+# Fichiers temporaires
+*.tmp
+*.log
+*~
+.DS_Store
+Thumbs.db

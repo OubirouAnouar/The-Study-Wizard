@@ -1,0 +1,44 @@
+@startuml
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 13
+skinparam defaultFontColor #193342
+skinparam ArrowColor #476274
+skinparam stereotypeFontColor #476274
+skinparam componentStyle rectangle
+skinparam ParticipantBackgroundColor #E6EFF5
+skinparam ParticipantBorderColor #537186
+skinparam DatabaseBackgroundColor #E6F2ED
+skinparam DatabaseBorderColor #57796D
+skinparam sequenceGroupBackgroundColor #EDF2F5
+title The Study Wizard — Cas d’utilisation de l’étudiant pour le MVP
+left to right direction
+skinparam UsecaseBackgroundColor #E6EFF5
+actor "Étudiant" as E
+rectangle "The Study Wizard" {
+  usecase "Créer un compte" as U1
+  usecase "Se connecter" as U2
+  usecase "Gérer ses modules" as U3
+  usecase "Importer un PDF" as U4
+  usecase "Extraire et indexer\nles passages" as U5
+  usecase "Lister et ouvrir\nses documents" as U6
+  usecase "Rechercher des passages" as U7
+  usecase "Poser une question\ndans une conversation" as U8
+  usecase "Consulter les sources\net leurs pages" as U9
+  usecase "Relire les conversations" as U10
+  usecase "Consulter l’état\ndes microservices" as U11
+}
+E --> U1
+E --> U2
+E --> U3
+E --> U4
+U4 ..> U5 : <<include>>
+E --> U6
+E --> U7
+E --> U8
+E --> U9
+E --> U10
+E --> U11
+U8 ..> U7 : <<include>>
+@enduml

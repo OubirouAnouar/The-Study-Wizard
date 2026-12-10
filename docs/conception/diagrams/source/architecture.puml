@@ -1,0 +1,37 @@
+@startuml
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 13
+skinparam defaultFontColor #193342
+skinparam ArrowColor #476274
+skinparam stereotypeFontColor #476274
+skinparam componentStyle rectangle
+skinparam ParticipantBackgroundColor #E6EFF5
+skinparam ParticipantBorderColor #537186
+skinparam DatabaseBackgroundColor #E6F2ED
+skinparam DatabaseBorderColor #57796D
+skinparam sequenceGroupBackgroundColor #EDF2F5
+title The Study Wizard — Architecture logique et interfaces
+left to right direction
+actor "Étudiant" as E
+component "Frontend\nReact · Tailwind CSS" as F #F1F3F5
+component "API Gateway · 8000\nDroits, documents et conversations" as G #DBEAF3
+component "Ingestion Service · 8001\nExtraction, découpage, embeddings" as I #E6EFF5
+component "Retrieval Service · 8002\nEncodage et recherche filtrée" as R #E6EFF5
+component "Generation Service · 8003\nPrompt et contrôle des références" as S #E6EFF5
+database "PostgreSQL\nDonnées relationnelles" as P
+database "Qdrant\nPassages et vecteurs" as Q
+folder "Volume PDF\nOriginaux" as V #E6F2ED
+cloud "Fournisseur LLM\nOllama ou API distante" as L
+E --> F : utilise
+F --> G : REST / HTTP\nJSON ou PDF
+G --> P : SQL / TCP
+G --> V : fichiers
+G --> I : REST / HTTP\nPDF multipart
+G --> R : REST / HTTP\nquestion et périmètre JSON
+G --> S : REST / HTTP\nquestion et passages JSON
+I --> Q : HTTP · upsert
+R --> Q : HTTP · recherche
+S --> L : HTTP(S) · génération
+@enduml

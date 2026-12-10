@@ -1,0 +1,90 @@
+@startuml
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 13
+skinparam defaultFontColor #193342
+skinparam ArrowColor #476274
+skinparam stereotypeFontColor #476274
+skinparam componentStyle rectangle
+skinparam ParticipantBackgroundColor #E6EFF5
+skinparam ParticipantBorderColor #537186
+skinparam DatabaseBackgroundColor #E6F2ED
+skinparam DatabaseBorderColor #57796D
+skinparam sequenceGroupBackgroundColor #EDF2F5
+title The Study Wizard — Relations SQL et structure des points vectoriels
+hide circle
+skinparam linetype ortho
+package "PostgreSQL · API Gateway" {
+  entity "User" as U #E6EFF5 {
+    * user_id <<PK>>
+    --
+    email <<unique>>
+    password_hash
+  }
+  entity "Course" as C #E6EFF5 {
+    * course_id <<PK>>
+    --
+    user_id <<FK>>
+    name
+  }
+  entity "Document" as D #E6EFF5 {
+    * document_id <<PK>>
+    --
+    course_id <<FK>>
+    filename
+    storage_key <<unique>>
+    status
+    chunk_count
+    error_code
+  }
+  entity "Conversation" as V #E6EFF5 {
+    * conversation_id <<PK>>
+    --
+    course_id <<FK>>
+    title
+    created_at
+  }
+  entity "Message" as M #E6EFF5 {
+    * message_id <<PK>>
+    --
+    conversation_id <<FK>>
+    position
+    role
+    text
+    outcome
+  }
+  entity "Citation" as T #E6EFF5 {
+    * citation_id <<PK>>
+    --
+    message_id <<FK>>
+    document_id <<FK>>
+    chunk_id
+    page_number
+  }
+}
+package "Qdrant · index dérivé" {
+  entity "Passage" as X #E6F2ED {
+    * chunk_id <<point UUID>>
+    --
+    document_id
+    user_id
+    course_id
+    page_number
+    text
+    embedding : float[D]
+  }
+}
+U ||--o{ C
+C ||--o{ D
+C ||--o{ V
+V ||--o{ M
+M ||--o{ T
+D ||--o{ T
+D ||..o{ X
+X ||..o{ T
+legend bottom
+Trait plein = relation SQL. Pointillés = référence logique entre magasins.
+Chaque passage appartient à un document. Chaque citation désigne un passage.
+endlegend
+@enduml

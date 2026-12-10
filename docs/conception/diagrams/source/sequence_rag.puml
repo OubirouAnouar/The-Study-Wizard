@@ -1,0 +1,72 @@
+@startuml
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 13
+skinparam defaultFontColor #193342
+skinparam ArrowColor #476274
+skinparam stereotypeFontColor #476274
+skinparam componentStyle rectangle
+skinparam ParticipantBackgroundColor #E6EFF5
+skinparam ParticipantBorderColor #537186
+skinparam DatabaseBackgroundColor #E6F2ED
+skinparam DatabaseBorderColor #57796D
+skinparam sequenceGroupBackgroundColor #EDF2F5
+hide footbox
+title The Study Wizard — Question documentaire et traçabilité de la réponse
+autonumber
+actor "Étudiant" as E
+participant "Frontend" as F
+participant "API Gateway" as G
+database "PostgreSQL" as P
+participant "Retrieval Service" as R
+database "Qdrant" as Q
+participant "Generation Service" as S
+participant "Fournisseur LLM" as L
+E -> F : Poser une question
+F -> G : POST /api/v1/conversations/{conversation_id}/messages
+G -> P : Vérifier conversation, propriétaire et sélection
+P --> G : Module et documents prêts autorisés
+opt Liste de documents non vide
+  G -> R : POST /internal/v1/search · question et périmètre
+  break Retrieval Service indisponible
+    G --> F : 503 indisponible ou 504 délai
+    F --> E : Recherche temporairement inaccessible
+  end
+  R -> R : Vectoriser avec le profil commun
+  R -> Q : Chercher avec filtres utilisateur ET module ET documents
+  break Qdrant indisponible ou délai dépassé
+    R --> G : 503 ou 504
+    G --> F : Recherche indisponible
+  end
+  Q --> R : Passages candidats
+  R --> G : 200 · passages pertinents et provenance
+end
+alt Aucun passage pertinent ou aucun document prêt
+  G -> G : Préparer no_context et citations vides
+else Passages pertinents disponibles
+  G -> S : POST /internal/v1/generate · question et passages
+  break Generation Service inaccessible
+    G --> F : 503 indisponible ou 504 délai
+    F --> E : Génération momentanément inaccessible
+  end
+  S -> L : Prompt, extraits et identifiants permis
+  break Fournisseur LLM indisponible ou lent
+    S --> G : 503 indisponible ou 504 délai
+    G --> F : Erreur de génération
+    F --> E : Réessayer ultérieurement
+  end
+  L --> S : Texte et identifiants cités
+  S -> S : Vérifier le format et les identifiants
+  break Références absentes ou hors contexte
+    S --> G : 502 sortie invalide
+    G --> F : 502 réponse inexploitable
+  end
+  S --> G : 200 · answer, cited_chunk_ids
+  G -> G : Résoudre et vérifier les pages depuis les passages
+end
+G -> P : Transaction · question, réponse et citations
+P --> G : Tour enregistré
+G --> F : 201 · tour et citations
+F --> E : Afficher réponse et liens vers les pages
+@enduml
