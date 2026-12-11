@@ -6,7 +6,7 @@ The Study Wizard doit permettre à un étudiant de poser une question sur ses co
 
 ## 3.2 Analyse des besoins
 
-Le parcours minimal commence par la création d’un compte et d’un module. L’étudiant y dépose un PDF, consulte son état, recherche des passages ou ouvre une conversation. Il doit pouvoir relire les échanges et accéder aux pages citées. L’isolation entre comptes s’applique à chaque étape, y compris à l’ouverture du fichier original. Le remplacement des documents et l’exploitation du dialogue antérieur comme contexte sont réservés à une évolution ultérieure.
+Une même interface authentifie l’administrateur et l’étudiant. L’inscription publique ouvre un compte étudiant. L’administrateur publie les guides de l’université, suit leur indexation et peut les retirer. L’étudiant peut choisir ce corpus partagé ou ses propres PDF pour poser une question. Ses conversations et ses documents personnels restent privés.
 
 ## 3.3 Choix de l’architecture distribuée
 
@@ -14,7 +14,7 @@ L’extraction d’un PDF, la recherche vectorielle et la génération de texte 
 
 ## 3.4 Description des composants
 
-L’API Gateway gère les comptes, les modules, les documents et les conversations. Ingestion Service lit les PDF avec PyMuPDF, découpe chaque page en passages et calcule les embeddings. Retrieval Service encode la question dans le même espace vectoriel. Generation Service prépare le prompt, contacte le LLM configuré et contrôle les références retournées. Le frontend React et Tailwind CSS présente le parcours à l’étudiant.
+L’API Gateway gère les comptes, les droits, les documents et les conversations. Ingestion Service lit les PDF avec PyMuPDF, découpe chaque page en passages et calcule les embeddings. Retrieval Service encode la question dans le même espace vectoriel. Generation Service prépare le prompt, contacte le LLM configuré et contrôle les références retournées. Le frontend React et Tailwind CSS présente le parcours à l’étudiant.
 
 ## 3.5 Architecture globale
 
@@ -22,7 +22,7 @@ PostgreSQL conserve les données applicatives. Qdrant contient le texte, les vec
 
 ## 3.6 Diagramme de cas d’utilisation
 
-L’étudiant est l’unique acteur fonctionnel du MVP. Importer un document déclenche automatiquement son extraction et son indexation. Poser une question mobilise la recherche documentaire. La consultation des sources reste une action explicite de l’étudiant, qui peut examiner le passage dans sa page d’origine. [Figure 3.2 — Cas d’utilisation](../conception/diagrams/source/use_case.puml)
+Les deux acteurs utilisent la même passerelle. Le compte administrateur est provisionné localement par un script sécurisé. Importer un document déclenche automatiquement son extraction et son indexation. Poser une question mobilise la recherche documentaire. La consultation des sources reste une action explicite de l’étudiant, qui peut examiner le passage dans sa page d’origine. [Figure 3.2 — Cas d’utilisation](../conception/diagrams/source/use_case.puml)
 
 ## 3.7 Diagramme de déploiement
 
@@ -32,11 +32,11 @@ Pour la démonstration, Docker Compose regroupera sur un hôte le serveur du fro
 
 À l’import, la passerelle valide le fichier, réserve sa référence et conserve l’original. Elle attend la confirmation de l’indexation pour déclarer le document prêt. Un import partiellement indexé reste exclu de toute recherche. [Figure 3.4 — Importation d’un PDF](../conception/diagrams/source/sequence_ingestion.puml)
 
-Pour une question, la passerelle détermine les documents autorisés dans le module de la conversation. Le retrieval classe leurs passages par pertinence. La génération utilise le contexte retenu et retourne des identifiants vérifiables. La passerelle associe ces identifiants aux pages, puis enregistre le tour. Si le contexte est vide, le système l’indique et évite un appel au LLM. [Figure 3.5 — Question et réponse](../conception/diagrams/source/sequence_rag.puml)
+Pour une question, la passerelle détermine les documents autorisés dans le corpus demandé après avoir vérifié le propriétaire de la conversation. Le retrieval classe leurs passages par pertinence. La génération utilise le contexte retenu et retourne des identifiants vérifiables. La passerelle associe ces identifiants aux pages, puis enregistre le tour. Si le contexte est vide, le système l’indique et évite un appel au LLM. [Figure 3.5 — Question et réponse](../conception/diagrams/source/sequence_rag.puml)
 
 ## 3.9 Modèle de données
 
-Un étudiant possède plusieurs modules. Chaque module regroupe des documents et des conversations. Une citation relie un message de l’assistant à un document, à une page et à un passage. Ce passage possède un identifiant stable dans Qdrant. Le lien entre magasins est géré par l’application. Il n’existe pas de transaction commune aux deux bases. [Figure 3.6 — Modèle de données](../conception/diagrams/source/data_model.puml)
+Les documents et les conversations ont un propriétaire explicite. Les guides UNIVERSITY déposés par un administrateur sont partagés entre étudiants authentifiés. Les PDF PERSONAL restent réservés au déposant. Les anciens liens de module sont facultatifs. Une citation relie un message de l’assistant à un document, à une page et à un passage. Ce passage possède un identifiant stable dans Qdrant. Le lien entre magasins est géré par l’application. Il n’existe pas de transaction commune aux deux bases. [Figure 3.6 — Modèle de données](../conception/diagrams/source/data_model.puml)
 
 ## 3.10 Communication interservices
 
@@ -44,7 +44,7 @@ La V1 prévoit des requêtes REST synchrones. Les données structurées circulen
 
 ## 3.11 Gestion des pannes
 
-Une recherche vide et une panne appellent deux réponses différentes. Dans le premier cas, l’étudiant peut reformuler sa question. Dans le second, il reçoit une erreur temporaire et son historique reste intact. Une sortie du LLM citant un passage absent est rejetée. Les budgets de temps et le cloisonnement des défaillances devront être vérifiés lors des essais d’intégration. [Analyse des pannes](../conception/failure_analysis.md)
+Une recherche vide et une panne appellent deux réponses différentes. Dans le premier cas, l’étudiant peut reformuler sa question. Dans le second, il reçoit une erreur temporaire et son historique reste intact. Une sortie du LLM citant un passage absent est rejetée. Un retrait exclut immédiatement le guide des sélections SQL. Une purge Qdrant en échec est réessayée et les références sont revérifiées avant l’enregistrement du tour. Les budgets de temps et le cloisonnement des défaillances devront être vérifiés lors des essais d’intégration. [Analyse des pannes](../conception/failure_analysis.md)
 
 ## 3.12 Conclusion
 

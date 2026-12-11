@@ -8,10 +8,12 @@ Conserver quatre microservices exécutables et déployables indépendamment. Tou
 
 | Service | Port | Responsabilité |
 | --- | --- | --- |
-| API Gateway | 8000 | Gérer utilisateurs, modules et conversations, orchestrer les appels et traiter délais et indisponibilités |
+| API Gateway | 8000 | Gérer comptes, documents et conversations, orchestrer les appels et traiter délais et indisponibilités |
 | Ingestion Service | 8001 | Recevoir les PDF, extraire le texte, découper, vectoriser et écrire les passages dans Qdrant avec leur provenance |
-| Retrieval Service | 8002 | Vectoriser la question et rechercher les passages dans le périmètre utilisateur, module et documents autorisés |
+| Retrieval Service | 8002 | Vectoriser la question et rechercher les passages dans le corpus demandé et les documents autorisés, en filtrant PERSONAL par propriétaire |
 | Generation Service | 8003 | Construire le prompt, appeler le LLM, associer les citations aux passages et signaler les pannes du fournisseur |
+
+Une connexion commune dessert ADMIN et STUDENT. La passerelle fixe le rôle STUDENT à l’inscription. Les documents UNIVERSITY sont déposés par un ADMIN et accessibles aux étudiants authentifiés. Les documents PERSONAL et les conversations restent privés. Un retrait est effectif en SQL avant la purge Qdrant.
 
 ## Technologies et conventions
 

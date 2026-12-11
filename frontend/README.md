@@ -1,5 +1,3 @@
-# Interface étudiante
+# Interface prévue
 
-L’interface prévue utilisera React et Tailwind CSS. Elle permettra de choisir un module, d’importer un PDF, de poser une question et de consulter les pages citées. Toutes ses requêtes passeront par l’API Gateway.
-
-Les pages et les mises en page iront dans `src/pages` et `src/layouts`, les composants réutilisables dans `src/components` et les appels HTTP dans `src/services`. L’initialisation de l’application est prévue à l’étape frontend.
+React et Tailwind CSS présenteront une connexion commune. ADMIN pourra publier, consulter et retirer les guides officiels et suivre leur indexation. STUDENT pourra s’inscrire, importer ses PDF et choisir le corpus UNIVERSITY ou PERSONAL pour chaque question. Son historique donnera accès aux pages citées encore disponibles. La passerelle vérifiera toutes les autorisations côté serveur.

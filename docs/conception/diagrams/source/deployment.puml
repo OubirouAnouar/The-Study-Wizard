@@ -13,7 +13,7 @@ skinparam DatabaseBackgroundColor #E6F2ED
 skinparam DatabaseBorderColor #57796D
 skinparam sequenceGroupBackgroundColor #EDF2F5
 title The Study Wizard — Déploiement Compose de démonstration
-actor "Étudiant" as E
+actor "ADMIN ou STUDENT" as E
 node "Poste étudiant" {
   artifact "Navigateur\nFrontend React" as B
 }
