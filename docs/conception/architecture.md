@@ -1,29 +1,20 @@
-# Architecture distribuée de The Study Wizard
+# Architecture distribuée
 
-**Décision de conception V1, soumise à validation.** Un import transforme un PDF en passages consultables. Une question parcourt ces passages dans le périmètre d’un seul étudiant et d’un seul module. L’API Gateway détermine ce périmètre avant tout appel IA.
+| Composant | Responsabilité et interfaces |
+| --- | --- |
+| Frontend React et Tailwind CSS | Connexion commune, publication des guides pour ADMIN, chat et PDF personnels pour STUDENT. Seule l’API Gateway reçoit ses requêtes métier. |
+| API Gateway · 8000 | Vérifie le compte, applique les droits, conserve les PDF et l’historique, orchestre l’indexation, la recherche, la génération et les retraits. Seul client applicatif de PostgreSQL. |
+| Ingestion Service · 8001 | Reçoit les PDF en multipart, extrait avec PyMuPDF, découpe par page, encode et écrit dans Qdrant. Supprime les points par document sur ordre interne de la passerelle. |
+| Retrieval Service · 8002 | Encode la question avec le même profil que l’ingestion et recherche dans la liste autorisée en appliquant les filtres de visibilité et de propriétaire. |
+| Generation Service · 8003 | Construit le prompt avec les passages reçus, appelle le LLM configurable et contrôle les identifiants cités. |
+| PostgreSQL, volume PDF et Qdrant | Conservent respectivement les droits et données relationnelles, les originaux et les passages vectorisés. |
 
-| Composant | Responsabilité et données | Interfaces prévues |
-| --- | --- | --- |
-| Frontend | Interface React et Tailwind CSS exécutée dans le navigateur. Présente les modules, le chat, les citations et l’état des services. | Appelle uniquement l’API Gateway pour les données applicatives. |
-| API Gateway · 8000 | Authentification, autorisations, gestion des modules, documents et conversations, conservation des PDF, orchestration et traduction des erreurs. | REST public, clients REST des trois services, SQL vers PostgreSQL. |
-| Ingestion Service · 8001 | Ouvre les octets reçus avec PyMuPDF, extrait le texte page par page, découpe et encode avec Sentence Transformers. Indexe les passages et confirme le nombre écrit. | Reçoit le PDF en multipart, écrit les points dans Qdrant par HTTP. |
-| Retrieval Service · 8002 | Encode la question, cherche les passages pertinents et retourne texte, score et provenance. | Reçoit la question et le périmètre en JSON, lit Qdrant par HTTP. |
-| Generation Service · 8003 | Construit le prompt, traite les extraits comme du contenu documentaire et vérifie les références de la réponse structurée du LLM. | Reçoit le contexte en JSON. Un adaptateur appelle le fournisseur configuré par HTTP(S). |
-| PostgreSQL | Référence pour les propriétaires, autorisations, états des documents, conversations, messages et citations. | Seule l’API Gateway possède un accès applicatif. |
-| Qdrant | Index dérivé contenant vecteurs, texte, identifiants de filtrage et pages. | Écriture par Ingestion Service, recherche par Retrieval Service. |
-| Fournisseur LLM | Produit un texte et des identifiants de passages candidats. | Ollama local ou API distante, accessible par Generation Service. |
+## Parcours
 
-## Flux et cohérence
+À l’import, la route et le rôle déterminent la visibilité. La passerelle enregistre le déposant vérifié et réserve le document en indexing. Elle confirme ready après écriture de tous les passages. Pendant une question, la passerelle vérifie le propriétaire de la conversation et résout les documents autorisés en SQL. Retrieval Service filtre ces identifiants dans le corpus demandé. La passerelle revalide les sources à réception et avant publication du tour pour couvrir un retrait concurrent. Elle rejette toute réponse fondée sur un passage révoqué. La génération conserve son contrat de références aux passages fournis.
 
-1. **Import synchrone.** La passerelle contrôle le propriétaire du module, la taille, le type et la signature du fichier. Elle réserve un identifiant et inscrit le document en état `indexing`. Elle écrit le PDF sur son volume sous une clé interne, puis transmet ses octets et identifiants à Ingestion Service. Seule la confirmation de toutes les écritures dans Qdrant autorise le passage à `ready`. La réponse HTTP de succès suit la validation SQL.
-2. **Recherche.** La passerelle résout les identifiants autorisés en SQL. La liste envoyée au retrieval contient uniquement les documents `ready` du module. Une sélection explicite hors périmètre est rejetée. Une liste autorisée vide termine la recherche sans accès vectoriel. Retrieval Service applique simultanément les filtres utilisateur, module et liste de documents, puis le seuil de pertinence.
-3. **Réponse.** Sans passage pertinent, la passerelle conserve un tour avec le statut `no_context`. Sinon, Generation Service exige des références appartenant aux passages fournis. La passerelle résout chaque citation vers le document et la page du contexte autorisé, puis écrit le tour complet en transaction. L’étudiant peut ouvrir le PDF au numéro de page indiqué.
-4. **Isolation des défaillances.** Les appels sont synchrones, avec une échéance globale et des budgets internes décroissants. L’import dispose d’un budget distinct et plus long que la recherche. Une écriture partielle reste exclue des recherches. La politique de reprise figure dans [l’analyse des pannes](failure_analysis.md).
+Pour un retrait officiel, la passerelle valide ADMIN et inscrit deleted_at en transaction avant l’appel de purge. Aucun nouvel indexage ne doit réactiver un document retiré. La purge et les écritures d’index pour un même document doivent être ordonnées, y compris en cas de timeout ou de relance. Le contrat interne précise le comportement attendu.
 
-## Déploiement prévu
+## Déploiement et exploitation
 
-Compose décrit quatre applications FastAPI autonomes, avec points d’entrée, configuration et dépendances propres. Le navigateur charge les fichiers du Frontend depuis son conteneur web. Pour la démonstration locale, seuls le frontend (8080 vers 80) et la passerelle (8000) publient un port sur la boucle locale de l’hôte. Les ports 8001–8003, 5432, 6333 et, en mode local, 11434 sont internes. Les PDF, les données SQL et les points Qdrant résident sur trois volumes persistants distincts. Le choix du LLM se fait par configuration du service de génération. En mode distant, les passages transmis quittent l’hôte, ce choix devra être validé pour les supports utilisés.
-
-Les services peuvent aussi démarrer séparément avec des URL configurées. Aucun import Python entre services. L’ingestion et la recherche partagent un contrat de collection (modèle, révision, dimension, normalisation et métrique). Un changement incompatible implique une nouvelle collection, une réindexation depuis les PDF et une bascule coordonnée.
-
-[Vue globale](diagrams/source/architecture.puml) · [Déploiement](diagrams/source/deployment.puml) · [Contrats HTTP](api_contracts.md)
+Compose conserve les quatre conteneurs FastAPI autonomes, le frontend, PostgreSQL et Qdrant, avec volumes persistants et fournisseur LLM local ou distant. Le déploiement intégré limite la publication de ports au frontend et à la passerelle. Le Compose PostgreSQL de développement publie aussi son port sur la boucle locale pour IntelliJ. Les sondes HTTP, les budgets de temps, les réponses d’erreur corrélées et les tests distribués restent prévus. [Architecture](diagrams/source/architecture.puml) · [Déploiement](diagrams/source/deployment.puml) · [Pannes](failure_analysis.md)

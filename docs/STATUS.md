@@ -2,6 +2,28 @@
 
 **Phase 10–20 % en cours.** L’initialisation technique de l’API Gateway est vérifiée sur `feature/application`. La validation des quatre services ensemble reste à réaliser par le binôme.
 
+## Mission 04.1 — deux rôles et deux corpus
+
+Le modèle de données et les règles d’accès de la passerelle sont adaptés. ADMIN publie les guides UNIVERSITY. STUDENT peut consulter ces guides et ses propres PDF PERSONAL. Chaque conversation appartient directement au compte. Le module est facultatif. Le script local de provisionnement ADMIN utilise Argon2 et une saisie masquée. L’inscription publique STUDENT et la connexion commune sont spécifiées pour l’étape d’authentification.
+
+PostgreSQL confirme `0002 (head)`, la sonde SQL répond `up` et Alembic ne détecte aucune divergence. La base de développement contenait zéro ligne dans chacune des six tables avant et après la migration. Sur une base temporaire, la suite a migré un jeu de données complet depuis 0001, puis vérifié le propriétaire, le document, la conversation et la citation conservés.
+
+**19 tests réussis en 5,86 s** sur la suite complète, dont la migration d’un historique peuplé, le provisionnement ADMIN en base temporaire, la lecture des guides partagés, l’isolement des PDF et conversations, et le retrait officiel. Le conteneur est healthy, pip check réussit et l’empreinte SHA-256 de la migration 0001 est identique avant et après la mission.
+
+La recherche documentaire SQL filtre visibilité, propriétaire, état prêt et retrait. Un ADMIN peut révoquer un document officiel en SQL. Les changements HTTP, payload Qdrant, purge idempotente et vérifications distribuées à réaliser figurent dans les [contrats pour Abdelghafor](conception/api_contracts.md#transmission-à-abdelghafor). La purge réelle dépend de son implémentation par Ingestion Service. Aucune validation de bout en bout avec Qdrant n’est revendiquée.
+
+## Mission 04 — PostgreSQL vérifié sur feature/application
+
+Le conteneur dédié `study-wizard-postgres` est démarré et son contrôle `pg_isready` indique `healthy`. Le serveur rapporte PostgreSQL 18.6. Le port publié est `127.0.0.1:5432` et Docker confirme le montage du volume `study-wizard-db_postgres_data` sur `/var/lib/postgresql`. Cette publication locale sert au développement de la passerelle depuis IntelliJ. Le Compose global reste du ressort du binôme.
+
+La révision Alembic `0001 (head)` a été appliquée à la base dédiée initialement vide. Le catalogue contient `users`, `courses`, `documents`, `conversations`, `messages` et `citations`, ainsi que la table technique `alembic_version`. Inspection réelle des colonnes, clés et index : six clés primaires métier, six clés étrangères, sept contraintes uniques, six contrôles CHECK et quatre index supplémentaires. La comparaison Alembic avec les modèles SQLAlchemy ne propose aucune opération.
+
+Les identifiants opaques de l’API sont représentés par des UUID en SQL. Les colonnes internes de module et de résultat, utilisées dans les clés composées, garantissent qu’une citation appartient au module du document et vise une réponse `answered`. Ces colonnes restent internes. La requête documentaire réutilisable filtre aussi sur le propriétaire du module. Les contrôles d’authentification relèvent de la prochaine étape.
+
+**Résultat de validation : 15 tests réussis en 4,83 s**, dont les huit tests de la mission 03. Les sept nouveaux couvrent connexion et migration, annulation d’une transaction et restitution de la connexion, relations ORM, filtre de propriétaire, rejet de citation interutilisateurs, état d’indexation invalide et base inaccessible. Après les tests, la base de développement contient zéro utilisateur et le catalogue ne contient aucune base temporaire de la suite. La sonde SQL réelle indique `up`. Le contrôle des dépendances Python réussit.
+
+Les commandes de démarrage, arrêt, migration et test ainsi que les paramètres d’intégration destinés à Abdelghafor figurent dans le [README](../README.md). Aucun blocage PostgreSQL observé à la validation. Prochaine étape côté application après revue du binôme : préparer l’inscription et la connexion.
+
 ## Mission 03 — initialisation technique de la passerelle
 
 - Python 3.13.16 dans la `.venv` existante. Avant installation, seul pip 26.0.1 était présent. Les versions directes vérifiées figurent dans `services/api_gateway/requirements.txt`. Le contrôle `pip check` réussit.

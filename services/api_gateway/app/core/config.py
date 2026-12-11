@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from pydantic import Field, HttpUrl
+from pydantic import Field, HttpUrl, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -13,6 +13,12 @@ class Settings(BaseSettings):
 
     api_gateway_url: HttpUrl = HttpUrl("http://localhost:8000")
     gateway_bind_host: str = "127.0.0.1"
+    database_url: SecretStr | None = None
+    postgres_host: str = "127.0.0.1"
+    postgres_port: int = Field(default=5432, ge=1, le=65535)
+    postgres_db: str = "the_study_wizard"
+    postgres_user: str = "study_wizard"
+    postgres_password: SecretStr | None = None
     ingestion_service_url: HttpUrl = HttpUrl("http://localhost:8001")
     retrieval_service_url: HttpUrl = HttpUrl("http://localhost:8002")
     generation_service_url: HttpUrl = HttpUrl("http://localhost:8003")

@@ -23,10 +23,10 @@ participant "Retrieval Service" as R
 database "Qdrant" as Q
 participant "Generation Service" as S
 participant "Fournisseur LLM" as L
-E -> F : Poser une question
+E -> F : Choisir un corpus et poser une question
 F -> G : POST /api/v1/conversations/{conversation_id}/messages
 G -> P : Vérifier conversation, propriétaire et sélection
-P --> G : Module et documents prêts autorisés
+P --> G : Scope et documents prêts autorisés, non retirés
 opt Liste de documents non vide
   G -> R : POST /internal/v1/search · question et périmètre
   break Retrieval Service indisponible
@@ -34,7 +34,7 @@ opt Liste de documents non vide
     F --> E : Recherche temporairement inaccessible
   end
   R -> R : Vectoriser avec le profil commun
-  R -> Q : Chercher avec filtres utilisateur ET module ET documents
+  R -> Q : Filtrer par scope ET documents autorisés\nPERSONAL exige aussi owner_id = requester_id
   break Qdrant indisponible ou délai dépassé
     R --> G : 503 ou 504
     G --> F : Recherche indisponible
@@ -45,6 +45,7 @@ end
 alt Aucun passage pertinent ou aucun document prêt
   G -> G : Préparer no_context et citations vides
 else Passages pertinents disponibles
+  G -> P : Revalider les passages avant génération
   G -> S : POST /internal/v1/generate · question et passages
   break Generation Service inaccessible
     G --> F : 503 indisponible ou 504 délai
@@ -65,7 +66,7 @@ else Passages pertinents disponibles
   S --> G : 200 · answer, cited_chunk_ids
   G -> G : Résoudre et vérifier les pages depuis les passages
 end
-G -> P : Transaction · question, réponse et citations
+G -> P : Revalider les droits et le retrait, puis enregistrer le tour
 P --> G : Tour enregistré
 G --> F : 201 · tour et citations
 F --> E : Afficher réponse et liens vers les pages

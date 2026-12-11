@@ -2,13 +2,25 @@
 
 *A Distributed RAG-Based Assistant for University Course Materials* est le projet n° 5 du module Distributed & Decentralized Systems, réalisé en binôme en Master Data Analytics & AI.
 
-Retrouver le passage qui justifie une réponse devient difficile lorsque les supports d’un module sont répartis sur plusieurs PDF. The Study Wizard doit permettre à un étudiant de classer ses documents par module, de les importer et de poser des questions. Chaque réponse fondée sur les cours devra renvoyer au document et à la page correspondants.
+The Study Wizard permet de questionner deux corpus distincts : les guides officiels publiés par l’université et les PDF personnels du compte étudiant. Chaque réponse documentaire renvoie au fichier et à la page utilisés.
 
 ## Fonctionnement prévu
 
 Le frontend React et Tailwind CSS communiquera avec l’API Gateway. À l’import, le service d’ingestion extraira le texte avec PyMuPDF, le découpera par passages et indexera leurs embeddings dans Qdrant avec Sentence Transformers. Lors d’une question, le service de recherche retrouvera les passages autorisés et le service de génération les transmettra au LLM. Le choix entre Ollama et une API externe reste ouvert.
 
 Les quatre services Python et FastAPI communiqueront par HTTP. PostgreSQL conservera les données relationnelles. Le déploiement prévu utilise Docker Compose. Le binôme utilisera PlantUML pour la conception, Pytest et Locust pour les tests, puis Git et GitHub pour le versionnement.
+
+## Accès et gestion des documents
+
+Une seule connexion est prévue pour ADMIN et STUDENT. L’inscription publique crée un STUDENT. Les contrôles du backend reposent sur le rôle du compte, le propriétaire et la visibilité des documents. Le parcours officiel fonctionne sans module. La migration `0002` conserve les anciens PDF en PERSONAL. Les conversations restent privées.
+
+Pour provisionner un ADMIN, l’opérateur disposant de l’accès PostgreSQL utilise le script local dans un terminal interactif. Il demande l’email et le mot de passe masqué, conserve une empreinte Argon2 et refuse de remplacer un compte existant.
+
+```powershell
+.\.venv\Scripts\python.exe -m services.api_gateway.app.provision_admin
+```
+
+La logique de visibilité et de révocation est disponible côté passerelle. Les endpoints métier et la purge Qdrant décrits dans les [contrats à intégrer avec Abdelghafor](docs/conception/api_contracts.md#transmission-à-abdelghafor) sont prévus pour les prochaines étapes.
 
 ## Organisation du dépôt
 
@@ -22,4 +34,29 @@ Les quatre services Python et FastAPI communiqueront par HTTP. PostgreSQL conser
 | scripts/ | Scripts de développement |
 | docs/ | Conception, suivi, résultats et supports de soutenance |
 
-Le dépôt est au stade du cadrage. La prochaine revue porte sur les responsabilités des composants et leurs communications. [État du projet](docs/STATUS.md) · [Feuille de route](docs/ROADMAP.md) · [Cadrage architectural](docs/conception/architecture.md)
+## PostgreSQL de développement
+
+Le Compose dédié lance PostgreSQL 18.6 sur `127.0.0.1:5432`. Le conteneur `study-wizard-postgres` conserve ses données dans le volume nommé `study-wizard-db_postgres_data`. Les commandes PowerShell suivantes partent de la racine du dépôt.
+
+Sur une nouvelle copie, copier `.env.example` vers `.env` si le fichier local n’existe pas, puis définir `POSTGRES_PASSWORD` dans ce fichier ignoré par Git. Choisir le mot de passe avant le premier démarrage du volume. La passerelle et Alembic construisent leur URL à partir des mêmes variables. Une variable facultative `DATABASE_URL` de forme `postgresql+psycopg://...` remplace ces paramètres pour les clients Python.
+
+```powershell
+docker compose --env-file .env -f infrastructure/postgres/compose.yaml up -d --wait
+.\.venv\Scripts\python.exe -m pip install -r services/api_gateway/requirements.txt
+.\.venv\Scripts\python.exe -m alembic -c services/api_gateway/alembic.ini upgrade head
+.\.venv\Scripts\python.exe -m services.api_gateway.app.core.database
+.\.venv\Scripts\python.exe -m alembic -c services/api_gateway/alembic.ini current
+.\.venv\Scripts\python.exe -m pytest -q services/api_gateway/tests
+```
+
+La sonde en ligne de commande exécute `SELECT 1`. `GET /health` indique la disponibilité HTTP de la passerelle, qui démarre indépendamment de PostgreSQL. Les tests d’intégration utilisent le rôle de développement local pour créer une base temporaire de nom unique, y appliquer Alembic puis la retirer.
+
+Pour arrêter PostgreSQL tout en conservant le volume :
+
+```powershell
+docker compose --env-file .env -f infrastructure/postgres/compose.yaml stop
+```
+
+**Paramètres d’intégration pour Abdelghafor.** Sur un réseau Compose commun, la passerelle utilisera `POSTGRES_HOST=postgres`, `POSTGRES_PORT=5432` et `POSTGRES_DB=the_study_wizard`. Le nom DNS suppose que la passerelle et le service `postgres` partagent ce réseau. En développement sur l’hôte, utiliser `127.0.0.1`. Les identifiants appartiennent à la configuration privée de la passerelle et de PostgreSQL. Les trois services IA communiquent par HTTP et les passages vectoriels résident dans Qdrant.
+
+[État du projet](docs/STATUS.md) · [Feuille de route](docs/ROADMAP.md) · [Architecture](docs/conception/architecture.md)

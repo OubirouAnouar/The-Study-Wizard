@@ -15,21 +15,21 @@ skinparam sequenceGroupBackgroundColor #EDF2F5
 hide footbox
 title The Study Wizard — Import synchrone d’un PDF
 autonumber
-actor "Étudiant" as E
+actor "ADMIN ou STUDENT" as E
 participant "Frontend" as F
 participant "API Gateway" as G
 database "PostgreSQL" as P
 collections "Volume PDF" as V
 participant "Ingestion Service" as I
 database "Qdrant" as Q
-E -> F : Sélectionner le module et le PDF
-F -> G : POST /api/v1/courses/{course_id}/documents\nJeton et fichier multipart
-G -> P : Vérifier le propriétaire du module
-P --> G : Module autorisé
+E -> F : Sélectionner le PDF
+F -> G : POST /api/v1/university/documents (ADMIN)\nou /api/v1/me/documents (STUDENT)\nJeton et fichier multipart
+G -> P : Vérifier le compte et son rôle
+P --> G : Déposant autorisé pour cette route
 G -> G : Valider taille, type et signature
 G -> P : Réserver document_id, état indexing
 G -> V : Écrire le PDF sous sa clé interne
-G -> I : POST /internal/v1/index\nOctets, user_id, course_id, document_id
+G -> I : POST /internal/v1/index\nOctets, owner_id, visibility, document_id
 I -> I : Extraire le texte par page et le découper
 I -> I : Encoder les passages avec le profil commun
 I -> Q : Écrire les points et attendre confirmation
@@ -44,5 +44,18 @@ else Indexation indisponible ou délai dépassé
   G -> P : Marquer failed et consigner le code
   G --> F : 503 ou 504 · erreur et document_id
   F --> E : Import échoué, état consultable
+end
+group Retrait ultérieur d’un guide officiel (ADMIN)
+  F -> G : DELETE /api/v1/university/documents/{document_id}
+  G -> P : Vérifier ADMIN, révoquer et valider deleted_at
+  G -> I : DELETE /internal/v1/documents/{document_id}/chunks
+  I -> Q : Purge par document_id, ordonnée avec les écritures
+  alt Purge confirmée
+    Q --> I : Confirmation
+    I --> G : 204
+    G --> F : 204
+  else Purge indisponible ou délai
+    G --> F : 503/504, guide déjà exclu, DELETE réessayable
+  end
 end
 @enduml

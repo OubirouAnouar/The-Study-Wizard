@@ -20,6 +20,7 @@ package "PostgreSQL · API Gateway" {
     * user_id <<PK>>
     --
     email <<unique>>
+    role : ADMIN | STUDENT
     password_hash
   }
   entity "Course" as C #E6EFF5 {
@@ -31,7 +32,10 @@ package "PostgreSQL · API Gateway" {
   entity "Document" as D #E6EFF5 {
     * document_id <<PK>>
     --
-    course_id <<FK>>
+    course_id <<optionnel>>
+    owner_id <<FK>>
+    visibility : UNIVERSITY | PERSONAL
+    deleted_at
     filename
     storage_key <<unique>>
     status
@@ -41,7 +45,8 @@ package "PostgreSQL · API Gateway" {
   entity "Conversation" as V #E6EFF5 {
     * conversation_id <<PK>>
     --
-    course_id <<FK>>
+    course_id <<optionnel>>
+    owner_id <<FK>>
     title
     created_at
   }
@@ -49,6 +54,7 @@ package "PostgreSQL · API Gateway" {
     * message_id <<PK>>
     --
     conversation_id <<FK>>
+    owner_id <<FK>>
     position
     role
     text
@@ -58,6 +64,9 @@ package "PostgreSQL · API Gateway" {
     * citation_id <<PK>>
     --
     message_id <<FK>>
+    owner_id <<FK>>
+    audience
+    outcome
     document_id <<FK>>
     chunk_id
     page_number
@@ -68,16 +77,18 @@ package "Qdrant · index dérivé" {
     * chunk_id <<point UUID>>
     --
     document_id
-    user_id
-    course_id
+    visibility
+    owner_id
     page_number
     text
     embedding : float[D]
   }
 }
 U ||--o{ C
-C ||--o{ D
-C ||--o{ V
+U ||--o{ D
+U ||--o{ V
+C |o--o{ D
+C |o--o{ V
 V ||--o{ M
 M ||--o{ T
 D ||--o{ T

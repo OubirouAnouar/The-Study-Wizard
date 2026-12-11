@@ -4,14 +4,13 @@ Les routes ci-dessous constituent la proposition de contrat. Les exemples sont f
 
 ## Conventions
 
-Les paramètres entre accolades sont des identifiants de chemin obligatoires. Sauf indication, les tables décrivent tous les champs obligatoires, les échanges utilisent JSON et les lectures ont un corps de requête vide. Les tableaux conservent le type de leurs éléments même lorsqu’ils sont vides. Les identifiants sont des chaînes, les pages et positions des entiers à partir de 1. Un champ marqué `?` est facultatif. Les requêtes publiques de données portent `Authorization: Bearer <jeton>`. L’inscription, la connexion et la sonde de vie sont accessibles sans jeton. Les clients ne choisissent jamais leur `user_id`.
+Les paramètres entre accolades sont des identifiants de chemin obligatoires. Sauf indication, les tables décrivent tous les champs obligatoires, les échanges utilisent JSON et les lectures ont un corps de requête vide. Les tableaux conservent le type de leurs éléments même lorsqu’ils sont vides. Les identifiants sont des chaînes, les pages et positions des entiers à partir de 1. Un champ marqué `?` est facultatif. Les requêtes publiques de données portent `Authorization: Bearer <jeton>`. L’inscription, la connexion et la sonde de vie sont accessibles sans jeton. Le backend déduit le rôle et l’identité du compte. Les routes publiques rejettent tout champ role, owner_id ou user_id fourni dans la requête (422).
 
 | Type de réponse | Champs JSON |
 | --- | --- |
-| User | user_id, email |
-| Course | course_id, name |
-| Document | document_id, course_id, filename, status (indexing, ready ou failed), chunk_count (entier, 0 avant confirmation), error_code (chaîne ou null) |
-| Conversation | conversation_id, course_id, title, created_at (date UTC au format ISO 8601) |
+| User | user_id, email, role (ADMIN ou STUDENT) |
+| Document | document_id, visibility, filename, status (indexing, ready ou failed), chunk_count (entier, 0 avant confirmation), error_code (chaîne ou null) |
+| Conversation | conversation_id, title, created_at (date UTC au format ISO 8601) |
 | Passage | chunk_id (UUID), document_id, page_number, text, score (nombre) |
 | Citation | chunk_id, document_id, page_number |
 | Message | message_id, position, role, text, outcome (answered, no_context ou null pour la question), citations (tableau de Citation) |
@@ -26,22 +25,22 @@ Préfixe `/api/v1` pour toutes les lignes de cette table. Les codes spécifiques
 
 | Méthode et chemin | Paramètres et corps de requête | Succès et réponse | Échecs spécifiques |
 | --- | --- | --- | --- |
-| POST /auth/register | JSON {email, password} | 201 User | 409 email déjà inscrit, 422 email ou mot de passe invalide |
-| POST /auth/login | JSON {email, password} | 200 {access_token, token_type: "Bearer", expires_in} en secondes | 401 identifiants invalides |
-| POST /courses | JSON {name} | 201 Course | 422 nom vide |
-| GET /courses | Aucun | 200 {items: Course[]} du propriétaire | 503 accès SQL |
-| PATCH /courses/{course_id} | JSON {name} | 200 Course | 404 module, 422 nom vide |
-| POST /courses/{course_id}/documents | Multipart, champ binaire file, nom du fichier dans la partie. Import synchrone. | 201 Document ready | 404 module, 413 taille, 415 type, 422 PDF inexploitable, 503 ingestion, index ou stockage, 504 délai |
-| GET /courses/{course_id}/documents | Aucun autre paramètre | 200 {items: Document[]} tous états | 404 module |
-| GET /documents/{document_id}/file | Aucun autre paramètre | 200 octets application/pdf, nom affiché via Content-Disposition | 404 document, 409 original en cours ou absent pour un import échoué, 503 stockage indisponible |
-| POST /courses/{course_id}/search | JSON {question, document_ids?}, sélection de chaînes | 200 {passages: Passage[]}, tableau vide autorisé | 404 périmètre inconnu, 409 document non prêt, 503 recherche/index, 504 délai |
-| POST /courses/{course_id}/conversations | JSON {title} | 201 Conversation vide | 404 module, 422 titre vide |
-| GET /courses/{course_id}/conversations | Aucun autre paramètre | 200 {items: Conversation[]} par création décroissante | 404 module |
-| GET /conversations/{conversation_id}/messages | Aucun autre paramètre | 200 {items: Message[]} par position croissante | 404 conversation |
-| POST /conversations/{conversation_id}/messages | JSON {question, document_ids?}. Le module vient de la conversation. | 201 Tour, y compris no_context | 404 périmètre inconnu, 409 document non prêt, 502 références invalides, 503 dépendance, 504 délai |
-| GET /status | Jeton, aucun paramètre | 200 {status, services} même si un service interne est en panne | 401 jeton invalide |
+| POST /auth/register | Sans jeton, {email, password} | 201 User, role=STUDENT | 409 email déjà utilisé, 422 champs invalides |
+| POST /auth/login | Sans jeton, {email, password}, formulaire commun | 200 {access_token, token_type: "Bearer", expires_in, role} | 401 identifiants invalides |
+| POST /university/documents | ADMIN, multipart file | 201 Document UNIVERSITY prêt | 403 rôle, 413 taille, 415 type, 422 PDF, 503/504 index |
+| GET /university/documents | ADMIN ou STUDENT | 200 {items: Document[]}. ADMIN voit les états d’indexation, STUDENT les guides prêts. Documents retirés exclus. | 401, 503 SQL |
+| DELETE /university/documents/{document_id} | ADMIN, sans corps | 204 après révocation et confirmation de purge, y compris si déjà purgé | 403 rôle, 404 absent ou personnel, 503/504 purge à reprendre |
+| POST /me/documents | STUDENT, multipart file | 201 Document PERSONAL prêt | 403 rôle, 413, 415, 422, 503/504 |
+| GET /me/documents | STUDENT | 200 {items: Document[]} personnels du propriétaire avec leur état | 403, 503 |
+| GET /documents/{document_id}/file | Compte autorisé, sans corps | 200 application/pdf. STUDENT accède aux guides prêts et à ses propres originaux disponibles. ADMIN accède aux originaux officiels. | 404 absent, retiré ou inaccessible, 409 original indisponible, 503 stockage |
+| POST /search | STUDENT, {question, scope, document_ids?} | 200 {passages: Passage[]} | 403 rôle, 404 sélection inaccessible, 409 sélection non prête, 422 scope invalide, 503/504 |
+| POST /conversations | STUDENT, {title} | 201 Conversation privée | 403, 422 |
+| GET /conversations | STUDENT | 200 {items: Conversation[]} du compte | 403, 503 |
+| GET /conversations/{conversation_id}/messages | STUDENT propriétaire | 200 {items: Message[]} par position croissante | 403 rôle, 404 conversation inaccessible |
+| POST /conversations/{conversation_id}/messages | STUDENT propriétaire, {question, scope, document_ids?} | 201 Tour avec citations ou no_context | 403, 404, 409, 422, 502 réponse invalide, 503/504 |
+| GET /status | Jeton, aucun paramètre | 200 {status, services} | 401 |
 
-Pour la recherche et le chat, omettre `document_ids` sélectionne tous les documents prêts du module. Un tableau fourni doit être non vide et sans doublons (422). La passerelle vérifie toute la sélection avant l’appel interne. Une ressource absente ou appartenant à un autre étudiant donne le même 404. Si aucun document n’est prêt et que le filtre est omis, le résultat est vide.
+Le scope obligatoire d’une question est UNIVERSITY ou PERSONAL. L’absence de document_ids sélectionne tous les documents prêts et non retirés du corpus permis. La sélection explicite doit être non vide, sans doublons et entièrement autorisée. Un document retiré ou hors périmètre renvoie le même 404 qu’une ressource absente. Une liste autorisée vide termine le parcours avant Qdrant. La suppression logique reste visible au backend pour permettre une reprise de purge par le même DELETE. Une citation historique peut référencer un document retiré, dont l’ouverture est refusée.
 
 L’état agrégé vaut `up` ou `degraded`. Le tableau `services` contient pour chacun des quatre microservices son nom et `up`, `down` ou `timeout`. La passerelle indique son propre état et sonde les trois pairs en parallèle avec un délai court. Il s’agit de joignabilité HTTP. Chaque service, y compris la passerelle, expose **GET /health** à sa racine, sans paramètre ni corps, avec 200 Vie si le processus répond. Une absence de réponse se manifeste côté appelant comme une erreur de connexion ou un timeout.
 
@@ -51,30 +50,37 @@ Les chemins ci-dessous sont complets. La passerelle propage l’identité vérif
 
 | Responsable | Méthode et chemin | Corps et paramètres | Succès et réponse | Échecs spécifiques |
 | --- | --- | --- | --- | --- |
-| Ingestion Service · 8001 | POST /internal/v1/index | Multipart avec file (octets PDF), user_id, course_id, document_id (champs texte) | 200 {document_id, chunk_count} après confirmation de tous les points, chunk_count > 0 | 413 taille, 415 type, 422 document invalide ou sans texte, 503 Qdrant, 504 délai |
-| Retrieval Service · 8002 | POST /internal/v1/search | JSON {question, user_id, course_id, document_ids}, liste autorisée obligatoire et non vide | 200 {passages: Passage[]} par pertinence décroissante | 422 filtre manquant ou vide, 503 modèle ou index inaccessible/incompatible, 504 délai |
-| Generation Service · 8003 | POST /internal/v1/generate | JSON {question, passages}, tableau non vide de Passage | 200 {answer, cited_chunk_ids}, tableau non vide d’identifiants distincts appartenant au contexte | 422 contexte vide, 502 sortie LLM invalide, 503 fournisseur inaccessible, 504 délai |
+| Ingestion Service · 8001 | POST /internal/v1/index | Multipart file, document_id, visibility, owner_id | 200 {document_id, chunk_count} après écriture confirmée | 409 document révoqué, 413, 415, 422, 503/504 |
+| Ingestion Service · 8001 | DELETE /internal/v1/documents/{document_id}/chunks | Sans corps. Identifiant fourni par la passerelle après autorisation et révocation SQL | 204 après confirmation de suppression de tous les points, même si zéro point | 503 index indisponible, 504 délai |
+| Retrieval Service · 8002 | POST /internal/v1/search | JSON {question, requester_id, scope, document_ids}, liste autorisée non vide | 200 {passages: Passage[]} | 422 filtre absent/invalide, 503 modèle/index, 504 délai |
+| Generation Service · 8003 | POST /internal/v1/generate | JSON {question, passages}, liste non vide | 200 {answer, cited_chunk_ids}, références appartenant au contexte | 422 contexte vide, 502 sortie invalide, 503/504 |
 
-Ingestion Service effectue des upserts sur les identifiants déterministes des passages. L’API Gateway vérifie que la confirmation correspond au document attendu. Retrieval Service applique une conjonction stricte entre l’utilisateur, le module et la liste de documents. Le profil vectoriel et le couple limite de résultats/seuil sont configurés côté service. Generation Service attend une réponse structurée avec texte et identifiants de passages. La passerelle construit les citations publiques depuis les passages retournés par Retrieval Service. Le texte attendu est dépourvu de renvois bibliographiques libres. Generation Service rejette les marqueurs de citation ou numéros de page présentés comme sources dans ce texte. Le frontend rend les références exclusivement depuis le tableau structuré de citations. Ce contrôle établit la provenance des références. La fidélité du contenu de la réponse sera évaluée séparément sur des questions de cours.
+### Transmission à Abdelghafor
+
+- Indexation : remplacer user_id/course_id obligatoires par visibility/owner_id. Le déposant d’un guide officiel est un ADMIN. Les anciens points doivent être réindexés comme PERSONAL depuis une autorisation SQL explicite. Exclure les points sans métadonnées de visibilité.
+- Qdrant : conserver le vecteur, le point UUID chunk_id et le payload {document_id, visibility, owner_id, page_number, text}. UNIVERSITY filtre sur document_id dans la liste autorisée ET visibility=UNIVERSITY. PERSONAL ajoute visibility=PERSONAL ET owner_id=requester_id. Appliquer les conditions dans la requête Qdrant avant le classement. Ne jamais élargir une sélection vide ou inconnue.
+- Suppression : effacer par filtre exact document_id sur toute la collection active, attendre la confirmation de Qdrant. Mémoriser le retrait côté ingestion de façon durable et ordonner les opérations concurrentes par document pour éviter une réécriture tardive. La passerelle exclut d’abord le document en SQL. Pour valider un tour, relire les sources dans sa transaction en verrouillant les lignes Document dans un ordre stable (FOR SHARE) jusqu’au commit. Un retrait déjà validé interdit la réponse. Un retrait ultérieur bloque l’ouverture du fichier et les recherches suivantes. Tout échec de purge reste réessayable. Aucun identifiant de document retiré n’est réutilisé.
+- Génération : mêmes champs question/passages et answer/cited_chunk_ids. Aucun filtre d’autorisation délégué au LLM. La passerelle résout les pages depuis le contexte autorisé.
+- Recette interservices prévue : deux étudiants partagent le même guide, seul le propriétaire retrouve son PDF personnel, un guide retiré est absent malgré une panne de purge, aucun point ne réapparaît après un import concurrent. Conserver les tests de timeout, de panne d’un pair et les quatre sondes GET /health.
 
 ## Exemple de parcours
 
-Exemple de métadonnées retournées après l’envoi multipart de cours.pdf dans le module c1. Chaque bloc représente un corps HTTP indépendant.
+Exemple de métadonnées retournées après l’envoi multipart de cours.pdf dans la collection officielle. Chaque bloc représente un corps HTTP indépendant.
 
 ```json
-{"document_id":"d1","course_id":"c1","filename":"cours.pdf","status":"ready","chunk_count":3,"error_code":null}
+{"document_id":"d1","visibility":"UNIVERSITY","filename":"cours.pdf","status":"ready","chunk_count":3,"error_code":null}
 ```
 
 Le frontend envoie une question à POST /api/v1/conversations/v1/messages.
 
 ```json
-{"question":"Quel rôle joue la passerelle ?","document_ids":["d1"]}
+{"question":"Quel rôle joue la passerelle ?","scope":"UNIVERSITY","document_ids":["d1"]}
 ```
 
 Après autorisation, la passerelle appelle Retrieval Service.
 
 ```json
-{"question":"Quel rôle joue la passerelle ?","user_id":"u1","course_id":"c1","document_ids":["d1"]}
+{"question":"Quel rôle joue la passerelle ?","requester_id":"u1","scope":"UNIVERSITY","document_ids":["d1"]}
 ```
 
 Réponse de recherche, également utilisée pour la recherche documentaire publique.
