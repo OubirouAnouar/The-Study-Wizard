@@ -20,6 +20,8 @@ Les paramètres entre accolades sont des identifiants de chemin obligatoires. Sa
 
 ## API publique · API Gateway
 
+La passerelle expose aussi une route technique publique à la racine. `GET /` accepte une requête sans corps ni jeton et retourne HTTP 200 avec `{"service":"API Gateway","docs":"/docs","health":"/health"}`. Les liens désignent Swagger UI et la sonde de vie. Le schéma OpenAPI est disponible sur `/openapi.json`.
+
 Préfixe `/api/v1` pour toutes les lignes de cette table. Les codes spécifiques complètent les erreurs communes ci-dessous. Une liste est renvoyée dans une enveloppe `items`. Les champs de texte fournis doivent être non vides après suppression des espaces de début et de fin.
 
 | Méthode et chemin | Paramètres et corps de requête | Succès et réponse | Échecs spécifiques |
