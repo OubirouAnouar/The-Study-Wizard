@@ -35,6 +35,7 @@ class User(Timestamps, Base):
     )
     user_id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     email: Mapped[str] = mapped_column(unique=True)
+    name: Mapped[str | None]
     role: Mapped[str] = mapped_column(server_default="STUDENT")
     password_hash: Mapped[str]
     courses: Mapped[list[Course]] = relationship(back_populates="owner")

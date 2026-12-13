@@ -5,6 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
+from sqlalchemy.exc import OperationalError, TimeoutError as DatabaseTimeout
 
 logger = logging.getLogger("uvicorn.error.gateway")
 
@@ -19,6 +20,12 @@ def error_response(request, status, code, message, headers=None):
 
 
 def register_errors(app: FastAPI) -> None:
+    @app.exception_handler(OperationalError)
+    @app.exception_handler(DatabaseTimeout)
+    async def database_unavailable(request: Request, exc: Exception):
+        logger.warning("PostgreSQL indisponible request_id=%s", request.state.request_id)
+        return error_response(request, 503, "DATABASE_UNAVAILABLE", "PostgreSQL est indisponible.")
+
     @app.exception_handler(HTTPException)
     async def http_error(request: Request, exc: HTTPException):
         return error_response(request, exc.status_code, HTTPStatus(exc.status_code).name,

@@ -8,7 +8,7 @@ Les paramètres entre accolades sont des identifiants de chemin obligatoires. Sa
 
 | Type de réponse | Champs JSON |
 | --- | --- |
-| User | user_id, email, role (ADMIN ou STUDENT) |
+| User | user_id, name (texte ou null pour un compte sans nom renseigné), email, role (ADMIN ou STUDENT) |
 | Document | document_id, visibility, filename, status (indexing, ready ou failed), chunk_count (entier, 0 avant confirmation), error_code (chaîne ou null) |
 | Conversation | conversation_id, title, created_at (date UTC au format ISO 8601) |
 | Passage | chunk_id (UUID), document_id, page_number, text, score (nombre) |
@@ -25,8 +25,9 @@ Préfixe `/api/v1` pour toutes les lignes de cette table. Les codes spécifiques
 
 | Méthode et chemin | Paramètres et corps de requête | Succès et réponse | Échecs spécifiques |
 | --- | --- | --- | --- |
-| POST /auth/register | Sans jeton, {email, password} | 201 User, role=STUDENT | 409 email déjà utilisé, 422 champs invalides |
-| POST /auth/login | Sans jeton, {email, password}, formulaire commun | 200 {access_token, token_type: "Bearer", expires_in, role} | 401 identifiants invalides |
+| POST /auth/register | Sans jeton, {name, email, password}. Nom de 1 à 120 caractères après nettoyage, mot de passe de 12 à 1024 caractères, email normalisé en minuscules | 201 User, role=STUDENT | 409 email déjà utilisé, 422 champs invalides, 503 PostgreSQL indisponible |
+| POST /auth/login | Sans jeton, {email, password}, formulaire commun | 200 {access_token, token_type: "Bearer", expires_in, role}. Durée en secondes, 1800 par défaut | 401 identifiants invalides, 422 requête invalide, 503 base ou signature indisponible |
+| GET /auth/me | Authorization: Bearer, aucun corps | 200 User du compte courant, rôle relu dans PostgreSQL | 401 jeton absent, invalide, expiré ou compte inconnu, 503 base indisponible |
 | POST /university/documents | ADMIN, multipart file | 201 Document UNIVERSITY prêt | 403 rôle, 413 taille, 415 type, 422 PDF, 503/504 index |
 | GET /university/documents | ADMIN ou STUDENT | 200 {items: Document[]}. ADMIN voit les états d’indexation, STUDENT les guides prêts. Documents retirés exclus. | 401, 503 SQL |
 | DELETE /university/documents/{document_id} | ADMIN, sans corps | 204 après révocation et confirmation de purge, y compris si déjà purgé | 403 rôle, 404 absent ou personnel, 503/504 purge à reprendre |

@@ -2,6 +2,14 @@
 
 **Phase 10–20 % en cours.** L’initialisation technique de l’API Gateway est vérifiée sur `feature/application`. La validation des quatre services ensemble reste à réaliser par le binôme.
 
+## Mission 05 — authentification vérifiée
+
+Sur `feature/application`, la passerelle expose l’inscription STUDENT, la connexion commune et le profil protégé. Le nom est obligatoire pour l’inscription. La migration additive `0003 (head)` le laisse facultatif pour les comptes historiques et ceux du script ADMIN. Le script existant reste compatible. Les mots de passe sont hachés avec Argon2. Les JWT signés expirent après 30 minutes par défaut. La clé locale a été générée dans le fichier ignoré `.env`. Les dépendances de rôle relisent le compte courant dans PostgreSQL.
+
+**32 tests réussis en 9,80 s**, dont les 19 tests précédents. Un serveur Uvicorn sur une socket de boucle locale et une base PostgreSQL temporaire ont servi les parcours HTTP réels : inscription 201, connexion ADMIN et STUDENT 200, profil 200. Les tests couvrent également email en double, rejet du rôle fourni à l’inscription, données invalides, mot de passe incorrect, jeton absent, incorrectement signé ou expiré, droits insuffisants et changement de rôle après émission. La panne de base donne 503 sur la connexion et laisse la sonde de vie à 200. Aucun compte de démonstration ni jeton de test n’a été créé dans la base de développement par la validation.
+
+PostgreSQL est healthy. Alembic ne détecte aucun écart entre le modèle et la base de développement après migration. Le contrôle des dépendances Python réussit. Les commandes locales et la procédure Swagger figurent dans le [README](../README.md#démarrer-et-tester-lauthentification). La couverture de cette mission porte sur l’authentification de la passerelle.
+
 ## Mission 04.1 — deux rôles et deux corpus
 
 Le modèle de données et les règles d’accès de la passerelle sont adaptés. ADMIN publie les guides UNIVERSITY. STUDENT peut consulter ces guides et ses propres PDF PERSONAL. Chaque conversation appartient directement au compte. Le module est facultatif. Le script local de provisionnement ADMIN utilise Argon2 et une saisie masquée. L’inscription publique STUDENT et la connexion commune sont spécifiées pour l’étape d’authentification.

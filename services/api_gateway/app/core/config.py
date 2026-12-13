@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     api_gateway_url: HttpUrl = HttpUrl("http://localhost:8000")
     gateway_bind_host: str = "127.0.0.1"
     database_url: SecretStr | None = None
+    jwt_secret: SecretStr | None = None
+    jwt_ttl_minutes: int = Field(default=30, ge=1, le=1440)
     postgres_host: str = "127.0.0.1"
     postgres_port: int = Field(default=5432, ge=1, le=65535)
     postgres_db: str = "the_study_wizard"

@@ -12,7 +12,7 @@ Les quatre services Python et FastAPI communiqueront par HTTP. PostgreSQL conser
 
 ## Accès et gestion des documents
 
-Une seule connexion est prévue pour ADMIN et STUDENT. L’inscription publique crée un STUDENT. Les contrôles du backend reposent sur le rôle du compte, le propriétaire et la visibilité des documents. Le parcours officiel fonctionne sans module. La migration `0002` conserve les anciens PDF en PERSONAL. Les conversations restent privées.
+La passerelle propose une connexion commune pour ADMIN et STUDENT. L’inscription publique crée un STUDENT. Les contrôles du backend reposent sur le rôle du compte, le propriétaire et la visibilité des documents. Le parcours officiel fonctionne sans module. La migration `0002` conserve les anciens PDF en PERSONAL. La révision `0003` ajoute le nom du profil. Les conversations restent privées.
 
 Pour provisionner un ADMIN, l’opérateur disposant de l’accès PostgreSQL utilise le script local dans un terminal interactif. Il demande l’email et le mot de passe masqué, conserve une empreinte Argon2 et refuse de remplacer un compte existant.
 
@@ -21,6 +21,24 @@ Pour provisionner un ADMIN, l’opérateur disposant de l’accès PostgreSQL ut
 ```
 
 La logique de visibilité et de révocation est disponible côté passerelle. Les endpoints métier et la purge Qdrant décrits dans les [contrats à intégrer avec Abdelghafor](docs/conception/api_contracts.md#transmission-à-abdelghafor) sont prévus pour les prochaines étapes.
+
+### Démarrer et tester l’authentification
+
+Depuis la racine, préparer le fichier local `.env` comme indiqué dans la section PostgreSQL pour une nouvelle installation. La commande de génération ci-dessous conserve une clé déjà renseignée. Le JWT utilise HS256 et expire après 30 minutes par défaut (`JWT_TTL_MINUTES`). Le rôle provient de la base à chaque requête protégée.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r services/api_gateway/requirements.txt
+.\.venv\Scripts\python.exe -c "from dotenv import dotenv_values,set_key; from secrets import token_urlsafe; dotenv_values('.env').get('JWT_SECRET') or set_key('.env','JWT_SECRET',token_urlsafe(48))"
+docker compose --env-file .env -f infrastructure/postgres/compose.yaml up -d --wait
+.\.venv\Scripts\python.exe -m alembic -c services/api_gateway/alembic.ini upgrade head
+.\.venv\Scripts\python.exe -m services.api_gateway.app.main
+```
+
+1. Ouvrir [Swagger UI](http://127.0.0.1:8000/docs). Dans `POST /api/v1/auth/register`, utiliser **Try it out**, puis envoyer `name`, `email` et `password` (12 caractères minimum). Vérifier le statut 201 et le rôle STUDENT.
+2. Exécuter `POST /api/v1/auth/login` avec le même email et le même mot de passe. Copier uniquement la valeur de `access_token` dans **Authorize → BearerJWT**, puis valider. Swagger ajoute le préfixe Bearer.
+3. Exécuter `GET /api/v1/auth/me` et vérifier le nom, l’email et le rôle STUDENT.
+4. Pour la démonstration ADMIN, ouvrir un second terminal à la racine et lancer le script de provisionnement ci-dessus. Saisir une adresse libre, puis un mot de passe personnel d’au moins 12 caractères et sa confirmation. Les saisies du mot de passe sont masquées.
+5. Dans **Authorize**, choisir **Logout**, puis répéter la connexion avec le compte ADMIN. Autoriser son jeton et relire le profil : le rôle doit être ADMIN. Après un dernier **Logout**, `GET /api/v1/auth/me` doit répondre 401.
 
 ## Organisation du dépôt
 
