@@ -9,7 +9,7 @@ from pwdlib import PasswordHash
 from sqlalchemy.orm import Session
 
 from .config import Settings
-from .database import database_engine, transaction
+from .database import database_engine
 from ..models.entities import User
 from ..schemas.auth import AccessToken, Role
 
@@ -39,8 +39,9 @@ def issue_token(user: User, settings: Settings) -> AccessToken:
 
 
 def db_session(engine=Depends(database_engine)):
-    with transaction(engine) as session:
+    with Session(engine, expire_on_commit=False) as session:
         yield session
+        session.commit()
 
 
 def unauthorized():

@@ -20,7 +20,7 @@ Pour provisionner un ADMIN, l’opérateur disposant de l’accès PostgreSQL ut
 .\.venv\Scripts\python.exe -m services.api_gateway.app.provision_admin
 ```
 
-La logique de visibilité et de révocation est disponible côté passerelle. Les endpoints métier et la purge Qdrant décrits dans les [contrats à intégrer avec Abdelghafor](docs/conception/api_contracts.md#transmission-à-abdelghafor) sont prévus pour les prochaines étapes.
+La passerelle accepte, conserve et sert les PDF après vérification des droits. Elle appelle Ingestion Service pour indexer ou purger un document. Les confirmations de ces opérations suivent les [contrats interservices](docs/conception/api_contracts.md).
 
 ### Démarrer et tester l’authentification
 
@@ -39,6 +39,17 @@ docker compose --env-file .env -f infrastructure/postgres/compose.yaml up -d --w
 3. Exécuter `GET /api/v1/auth/me` et vérifier le nom, l’email et le rôle STUDENT.
 4. Pour la démonstration ADMIN, ouvrir un second terminal à la racine et lancer le script de provisionnement ci-dessus. Saisir une adresse libre, puis un mot de passe personnel d’au moins 12 caractères et sa confirmation. Les saisies du mot de passe sont masquées.
 5. Dans **Authorize**, choisir **Logout**, puis répéter la connexion avec le compte ADMIN. Autoriser son jeton et relire le profil : le rôle doit être ADMIN. Après un dernier **Logout**, `GET /api/v1/auth/me` doit répondre 401.
+
+### Vérifier les documents dans Swagger
+
+Utiliser les commandes de démarrage ci-dessus et les comptes ADMIN et STUDENT existants. Les routes suivantes ont pour préfixe `/api/v1`. Dans Swagger, ouvrir **Documents PDF**, choisir **Try it out**, puis sélectionner un PDF dans le champ `file`. Les originaux sont conservés sous un UUID dans `data/uploads/`, exclu de Git. La configuration accepte `UPLOAD_DIR`, `PDF_MAX_BYTES` (20 Mio par défaut), `INGESTION_SERVICE_URL` (localhost:8001) et `INGESTION_TIMEOUT_SECONDS` (120 s).
+
+1. **ADMIN** — importer via `POST /university/documents`. Si l’ingestion répond correctement, vérifier 201, UNIVERSITY, ready et un nombre de passages positif. Si elle est arrêtée, vérifier 503, copier `error.document_id`, puis retrouver le guide failed dans `GET /university/documents`.
+2. **STUDENT** — changer le jeton dans Authorize. La liste des guides officiels contient seulement les documents prêts. Importer via `POST /me/documents`, puis consulter `GET /me/documents`, `GET /documents/{document_id}` et `GET /documents/{document_id}/file`. Un second étudiant reçoit 404 pour ce PDF personnel. La publication officielle par STUDENT donne 403.
+3. **Reprise** — après rétablissement de l’ingestion, appeler `POST /documents/{document_id}/retry` avec le compte autorisé. Le même original et le même identifiant sont réutilisés.
+4. **Retrait** — utiliser un PDF de démonstration. STUDENT appelle `DELETE /me/documents/{document_id}` pour son PDF ; ADMIN utilise `DELETE /university/documents/{document_id}` pour un guide. Vérifier immédiatement 404 sur la lecture. Si la purge échoue, conserver l’identifiant et répéter le DELETE après rétablissement. Le code 204 confirme la fin du retrait.
+
+Le service d’ingestion de cette branche ne possède pas encore de point d’entrée exécutable. La passerelle et PostgreSQL suffisent pour tester la conservation, les droits et le comportement en cas de panne. Pour vérifier la joignabilité des services configurés, exécuter `.\.venv\Scripts\python.exe -m services.api_gateway.app.clients.health`.
 
 ## Organisation du dépôt
 

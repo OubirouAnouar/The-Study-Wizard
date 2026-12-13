@@ -33,6 +33,9 @@ Préfixe `/api/v1` pour toutes les lignes de cette table. Les codes spécifiques
 | DELETE /university/documents/{document_id} | ADMIN, sans corps | 204 après révocation et confirmation de purge, y compris si déjà purgé | 403 rôle, 404 absent ou personnel, 503/504 purge à reprendre |
 | POST /me/documents | STUDENT, multipart file | 201 Document PERSONAL prêt | 403 rôle, 413, 415, 422, 503/504 |
 | GET /me/documents | STUDENT | 200 {items: Document[]} personnels du propriétaire avec leur état | 403, 503 |
+| DELETE /me/documents/{document_id} | STUDENT propriétaire, sans corps | 204 après révocation SQL, purge confirmée et effacement local | 403 rôle, 404 document inaccessible, 502/503/504 purge à reprendre |
+| GET /documents/{document_id} | Compte autorisé, sans corps | 200 Document, mêmes règles de visibilité que les listes | 404 absent, retiré ou inaccessible |
+| POST /documents/{document_id}/retry | ADMIN pour UNIVERSITY ou STUDENT propriétaire pour PERSONAL, sans corps | 200 Document prêt après confirmation sur le même identifiant | 404 inaccessible, 409 prêt ou tentative active, 502 confirmation invalide, 503/504 dépendance |
 | GET /documents/{document_id}/file | Compte autorisé, sans corps | 200 application/pdf. STUDENT accède aux guides prêts et à ses propres originaux disponibles. ADMIN accède aux originaux officiels. | 404 absent, retiré ou inaccessible, 409 original indisponible, 503 stockage |
 | POST /search | STUDENT, {question, scope, document_ids?} | 200 {passages: Passage[]} | 403 rôle, 404 sélection inaccessible, 409 sélection non prête, 422 scope invalide, 503/504 |
 | POST /conversations | STUDENT, {title} | 201 Conversation privée | 403, 422 |
@@ -57,6 +60,10 @@ Les chemins ci-dessous sont complets. La passerelle propage l’identité vérif
 | Generation Service · 8003 | POST /internal/v1/generate | JSON {question, passages}, liste non vide | 200 {answer, cited_chunk_ids}, références appartenant au contexte | 422 contexte vide, 502 sortie invalide, 503/504 |
 
 ### Transmission à Abdelghafor
+
+Pour les deux imports, transmettre un seul champ multipart nommé `file`. La passerelle fixe les métadonnées d’autorisation, impose `PDF_MAX_BYTES` (20 Mio par défaut) et vérifie la structure PDF. Une confirmation d’index doit porter le document_id exact et un chunk_count entier strictement positif. Une réponse amont inexploitable donne 502. Après un échec d’indexation, l’enveloppe d’erreur contient document_id : utiliser la route retry. Une tentative indexing interrompue devient reprenable après le budget d’ingestion majoré de 30 secondes.
+
+Les deux DELETE utilisent le même contrat interne de purge. La révocation SQL précède l’appel HTTP. Les listes, métadonnées et originaux excluent immédiatement le document. En cas de purge non confirmée, l’erreur contient document_id et le même DELETE termine le retrait après rétablissement du service. Le PDF local est effacé après confirmation 204. La ligne SQL révoquée conserve la provenance pour les citations.
 
 - Indexation : remplacer user_id/course_id obligatoires par visibility/owner_id. Le déposant d’un guide officiel est un ADMIN. Les anciens points doivent être réindexés comme PERSONAL depuis une autorisation SQL explicite. Exclure les points sans métadonnées de visibilité.
 - Qdrant : conserver le vecteur, le point UUID chunk_id et le payload {document_id, visibility, owner_id, page_number, text}. UNIVERSITY filtre sur document_id dans la liste autorisée ET visibility=UNIVERSITY. PERSONAL ajoute visibility=PERSONAL ET owner_id=requester_id. Appliquer les conditions dans la requête Qdrant avant le classement. Ne jamais élargir une sélection vide ou inconnue.

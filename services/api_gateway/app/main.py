@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .core.config import Settings
 from .core.errors import register_errors
 from .api.auth import router as auth_router
+from .api.documents import router as documents_router
 
 settings = Settings()
 app = FastAPI(title="The Study Wizard — API Gateway", version="0.1.0", redoc_url=None)
@@ -18,12 +19,13 @@ logger = logging.getLogger("uvicorn.error.gateway")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["Authorization", "X-Request-ID"],
     expose_headers=["X-Request-ID"],
 )
 register_errors(app)
 app.include_router(auth_router)
+app.include_router(documents_router)
 
 
 @app.middleware("http")

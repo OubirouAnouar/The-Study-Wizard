@@ -1,6 +1,16 @@
-# État de The Study Wizard au 11 décembre 2026
+# État de The Study Wizard au 13 décembre 2026
 
 **Phase 10–20 % en cours.** L’initialisation technique de l’API Gateway est vérifiée sur `feature/application`. La validation des quatre services ensemble reste à réaliser par le binôme.
+
+## Mission 06 — gestion des documents PDF dans la passerelle
+
+Sur `feature/application`, les neuf routes documentaires couvrent importation, listes, métadonnées, téléchargement, reprise et retrait. ADMIN publie et retire les guides UNIVERSITY. STUDENT lit les guides prêts et gère ses PDF PERSONAL. Le modèle SQL existant suffit, sans migration supplémentaire. PostgreSQL est healthy en révision `0003`, et Alembic ne détecte aucun écart.
+
+Le stockage privé et PostgreSQL conservent l’original et sa provenance si l’ingestion est indisponible. Le client HTTP transmet le fichier multipart, les droits dérivés du compte et l’identifiant de requête. Une confirmation portant le bon document et un nombre de passages positif autorise ready. La reprise garde le même identifiant. Le retrait est validé en SQL avant la purge distante et reste effectif pendant une panne.
+
+**43 tests réussis en 14,71 s**, dont les 32 tests existants. Les tests documentaires utilisent une base PostgreSQL temporaire et un répertoire isolé. Ils vérifient les droits, les homonymes, la validité et la limite du PDF, la cohérence fichiers/SQL, le refus de connexion à un port sans serveur, la reprise, le retrait, une purge à réessayer et une confirmation tardive après révocation. Les confirmations positives du pair sont fournies uniquement par le transport HTTP simulé des tests. Le contrôle des dépendances Python réussit.
+
+À la vérification finale, les trois sondes des pairs locaux indiquent down. La validation d’une indexation et d’une purge réelles reste à effectuer avec Ingestion Service et Qdrant. Les commandes et la [recette Swagger](../README.md#vérifier-les-documents-dans-swagger) permettent de reproduire le parcours.
 
 ## Mission 05 — authentification vérifiée
 

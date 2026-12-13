@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     retrieval_service_url: HttpUrl = HttpUrl("http://localhost:8002")
     generation_service_url: HttpUrl = HttpUrl("http://localhost:8003")
     health_timeout_seconds: float = Field(default=3, gt=0, allow_inf_nan=False)
+    upload_dir: Path = Path(__file__).resolve().parents[4] / "data" / "uploads"
+    pdf_max_bytes: int = Field(default=20 * 1024 * 1024, gt=0)
+    ingestion_timeout_seconds: float = Field(default=120, gt=0, allow_inf_nan=False)
     cors_origins: list[str] = ["http://localhost:8080", "http://localhost:5173"]
 
     @property
