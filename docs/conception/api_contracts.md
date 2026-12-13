@@ -61,6 +61,8 @@ Les chemins ci-dessous sont complets. La passerelle propage l’identité vérif
 
 ### Transmission à Abdelghafor
 
+Depuis la mission 07, un PDF sans couche texte exploitable reçoit 422 avec le code `PDF_NO_TEXT`. La passerelle conserve ce code et ajoute le `document_id` pour le suivi de l’import. La sonde d’ingestion porte le nom `Ingestion Service`. Le profil d’embedding et les paramètres de la collection sont décrits dans le [README](../../README.md#démarrer-ingestion-service-et-qdrant).
+
 Pour les deux imports, transmettre un seul champ multipart nommé `file`. La passerelle fixe les métadonnées d’autorisation, impose `PDF_MAX_BYTES` (20 Mio par défaut) et vérifie la structure PDF. Une confirmation d’index doit porter le document_id exact et un chunk_count entier strictement positif. Une réponse amont inexploitable donne 502. Après un échec d’indexation, l’enveloppe d’erreur contient document_id : utiliser la route retry. Une tentative indexing interrompue devient reprenable après le budget d’ingestion majoré de 30 secondes.
 
 Les deux DELETE utilisent le même contrat interne de purge. La révocation SQL précède l’appel HTTP. Les listes, métadonnées et originaux excluent immédiatement le document. En cas de purge non confirmée, l’erreur contient document_id et le même DELETE termine le retrait après rétablissement du service. Le PDF local est effacé après confirmation 204. La ligne SQL révoquée conserve la provenance pour les citations.

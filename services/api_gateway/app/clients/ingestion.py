@@ -41,6 +41,14 @@ class IngestionClient:
             response = asyncio.run(self.request("POST", "/internal/v1/index", request_id, data=data,
                                                 files={"file": (doc.filename, pdf, "application/pdf")}))
         if response.status_code in (409, 413, 415, 422):
+            if response.status_code == 422:
+                try:
+                    detail = response.json()
+                except ValueError:
+                    detail = None
+                error = detail.get("error") if isinstance(detail, dict) else None
+                if isinstance(error, dict) and error.get("code") == "PDF_NO_TEXT":
+                    raise DocumentError(422, "PDF_NO_TEXT", "Le PDF ne contient aucun texte exploitable.")
             raise DocumentError(response.status_code, "INDEX_REJECTED", "Document refusé par le service d’indexation.")
         if response.status_code == 200:
             try:

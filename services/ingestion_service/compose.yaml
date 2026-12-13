@@ -1,0 +1,26 @@
+name: study-wizard-ingestion
+services:
+  ingestion:
+    build: .
+    ports:
+      - "127.0.0.1:8001:8001"
+    environment:
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_COLLECTION: ${QDRANT_COLLECTION:-study_wizard_minilm_v1}
+      PDF_MAX_BYTES: ${PDF_MAX_BYTES:-20971520}
+      CHUNK_TOKENS: ${CHUNK_TOKENS:-96}
+      CHUNK_OVERLAP: ${CHUNK_OVERLAP:-16}
+      EMBEDDING_BATCH_SIZE: ${EMBEDDING_BATCH_SIZE:-16}
+      HF_HUB_DOWNLOAD_TIMEOUT: "120"
+    volumes:
+      - model_cache:/var/cache/model
+      - document_state:/var/lib/ingestion
+    networks:
+      - vectors
+volumes:
+  model_cache: {}
+  document_state: {}
+networks:
+  vectors:
+    external: true
+    name: study-wizard-vectors_default

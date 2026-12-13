@@ -39,6 +39,7 @@ build/
 .huggingface/
 .ollama/
 model_cache/
+/services/ingestion_service/.state/
 
 # Fichiers temporaires
 *.tmp

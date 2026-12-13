@@ -49,7 +49,46 @@ Utiliser les commandes de démarrage ci-dessus et les comptes ADMIN et STUDENT e
 3. **Reprise** — après rétablissement de l’ingestion, appeler `POST /documents/{document_id}/retry` avec le compte autorisé. Le même original et le même identifiant sont réutilisés.
 4. **Retrait** — utiliser un PDF de démonstration. STUDENT appelle `DELETE /me/documents/{document_id}` pour son PDF ; ADMIN utilise `DELETE /university/documents/{document_id}` pour un guide. Vérifier immédiatement 404 sur la lecture. Si la purge échoue, conserver l’identifiant et répéter le DELETE après rétablissement. Le code 204 confirme la fin du retrait.
 
-Le service d’ingestion de cette branche ne possède pas encore de point d’entrée exécutable. La passerelle et PostgreSQL suffisent pour tester la conservation, les droits et le comportement en cas de panne. Pour vérifier la joignabilité des services configurés, exécuter `.\.venv\Scripts\python.exe -m services.api_gateway.app.clients.health`.
+### Démarrer Ingestion Service et Qdrant
+
+Depuis la racine, sous PowerShell, démarrer les deux bases et le service sur la boucle locale. L’image Linux isole les dépendances CPU de la passerelle Windows. Prévoir environ 470 Mo pour les poids FP32 en plus de l’image. Préparer le modèle une fois dans le volume persistant, puis démarrer la passerelle.
+
+```powershell
+docker compose --env-file .env -f infrastructure/postgres/compose.yaml up -d --wait
+docker compose -f infrastructure/qdrant/compose.yaml up -d --wait
+Invoke-RestMethod http://127.0.0.1:6333/readyz
+docker compose -f services/ingestion_service/compose.yaml up --build -d
+docker compose -f services/ingestion_service/compose.yaml exec -T ingestion python -m services.ingestion_service.app.processors.embeddings
+Invoke-RestMethod http://127.0.0.1:8001/health
+.\.venv\Scripts\python.exe -m services.api_gateway.app.main
+```
+
+`GET /health` sur 8001 indique la disponibilité du processus. `POST /internal/v1/index` reçoit le PDF multipart et les champs `document_id`, `owner_id`, `visibility`. Il confirme le nombre de passages après écriture et comptage exact. `DELETE /internal/v1/documents/{document_id}/chunks` révoque durablement l’identifiant et confirme la purge par 204. Ces routes internes sont réservées à la passerelle. Une image scannée sans couche texte donne 422 avec `PDF_NO_TEXT`.
+
+**Profil commun avec le futur Retrieval Service.** Utiliser `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`, révision `e8f8c211226b894fcb81acc59f3b34ba3efd5f42`, sur CPU. Sentence Transformers effectue le mean pooling du modèle, puis la normalisation L2. Encoder la question avec le même modèle, sans préfixe. La collection `study_wizard_minilm_v1` utilise 384 dimensions et la distance cosinus. Chaque passage appartient à une seule page numérotée à partir de 1. Le découpage par défaut utilise 96 tokens de contenu et un chevauchement de 16, dans la fenêtre du modèle de 128 tokens spéciaux compris. [Fiche du modèle](https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2)
+
+Le Compose d’ingestion utilise `http://qdrant:6333` sur le réseau Docker de Qdrant. Il accepte les variables `QDRANT_COLLECTION`, `PDF_MAX_BYTES`, `CHUNK_TOKENS`, `CHUNK_OVERLAP` et `EMBEDDING_BATCH_SIZE` (16). Le Compose Qdrant accepte `QDRANT_PORT` pour le port hôte. La collection et ses index keyword sont initialisés au premier traitement. Le volume `model_cache` conserve les poids. Le volume `document_state` conserve les révocations et les verrous par document. Conserver ce volume avec les données Qdrant lors des redémarrages.
+
+### Vérifier une indexation réelle
+
+1. Dans [Swagger Gateway](http://127.0.0.1:8000/docs), suivre la recette ADMIN ci-dessus avec un PDF de démonstration contenant du texte. Relever le `document_id`, le nombre de passages et l’état `ready`.
+2. Dans [la console Qdrant](http://127.0.0.1:6333/dashboard#/console), exécuter la requête ci-dessous avec cet identifiant. Comparer le nombre exact au `chunk_count` de la passerelle. Dans la collection, inspecter un point du document et vérifier la page, le texte, le propriétaire et la visibilité.
+3. Avec un jeton STUDENT, vérifier la présence du guide dans la liste officielle. Importer ensuite un PDF personnel et répéter la vérification Qdrant avec son nouvel identifiant. Un autre étudiant reçoit 404 pour cet original.
+4. Retirer chaque document avec le compte autorisé. Réexécuter le comptage après chaque réponse 204 et vérifier zéro point pour cet identifiant.
+
+```http
+POST /collections/study_wizard_minilm_v1/points/count
+{"filter":{"must":[{"key":"document_id","match":{"value":"IDENTIFIANT_DU_DOCUMENT"}}]},"exact":true}
+```
+
+Les commandes suivantes vérifient respectivement la Gateway, les erreurs et l’extraction du service, l’index vectoriel réel dans une collection temporaire, puis le parcours HTTP complet avec une base SQL temporaire. La dernière commande exige que l’ingestion soit démarrée sur 8001. Elle lance sa propre passerelle et affiche les durées des deux uploads.
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q services/api_gateway/tests
+docker compose -f services/ingestion_service/compose.yaml exec -T ingestion python -m pytest -q services/ingestion_service/tests/test_ingestion.py
+docker compose -f services/ingestion_service/compose.yaml exec -T ingestion python -m pytest -q services/ingestion_service/tests/test_live_vectors.py
+.\.venv\Scripts\python.exe -m pytest -qs tests/integration/test_pdf_ingestion.py
+```
 
 ## Organisation du dépôt
 
