@@ -14,3 +14,5 @@ Les pourcentages délimitent les étapes prévues. L’avancement constaté est 
 | 70–80 % | Frontend | Le parcours connexion commune, choix du corpus, question et consultation des sources fonctionne depuis l’interface. |
 | 80–90 % | Déploiement, intégration et tests | La pile Compose fonctionne et les observations Pytest, Locust et pannes sont consignées. |
 | 90–100 % | Rapport, présentation et démonstration | Le rapport et les supports reprennent les résultats mesurés et la démonstration est répétée. |
+
+Au 14 décembre 2026, la mission 07.1 a vérifié les critères techniques des étapes 20–30 % et 30–40 % sur un import réel, avec réindexation, isolation et purge. La revue du binôme précède le lancement de 08.1 (recherche filtrée). Le jalon transversal de démarrage des quatre services reste ouvert. [Résultats et contrat de reprise](STATUS.md#mission-071--validation-finale)

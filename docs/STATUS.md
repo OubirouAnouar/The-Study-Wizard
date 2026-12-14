@@ -1,6 +1,31 @@
-# État de The Study Wizard au 13 décembre 2026
+# État de The Study Wizard au 14 décembre 2026
 
-**Phase 10–20 % en cours.** L’initialisation technique de l’API Gateway est vérifiée sur `feature/application`. La validation des quatre services ensemble reste à réaliser par le binôme.
+**Mission 07 validée techniquement.** Sur `feature/application` au commit `7b6d58f`, un import via la Gateway aboutit à une écriture réelle dans Qdrant. La recette de retrait confirme la purge. La validation du démarrage des quatre microservices ensemble reste ouverte. Le passage à la mission 08.1 reste soumis à la revue du binôme.
+
+## Mission 07.1 — validation finale
+
+PostgreSQL répond à la sonde SQL en révision Alembic `0003 (head)`. Qdrant v1.15.5 est healthy sur 6333. Ingestion Service répond sur 8001 dans le conteneur Linux CPU existant. La Gateway, initialement arrêtée, a redémarré sur 8000 et sa sonde répond `up`. Les images, dépendances et volumes existants ont servi à la recette.
+
+| Suite exécutée | Réussis | Échoués | Durée |
+| --- | ---: | ---: | --- |
+| Gateway, base PostgreSQL temporaire | 43 | 0 | 16,21 s |
+| Ingestion sous Docker, 6 tests d’extraction et d’erreurs, 5 tests avec modèle et Qdrant réel | 11 | 0 | 27,11 s |
+| Recette HTTP Gateway → ingestion → Qdrant avec contrôle SQL | 1 | 0 | 12,61 s |
+| **Total** | **55** | **0** | |
+
+La suite Docker signale un avertissement de dépréciation dans le client de test Starlette/AnyIO. Aucune correction applicative nécessaire.
+
+- **Réindexation.** Pour chaque visibilité, deux indexations sous le même identifiant donnent deux points pour les pages 1 et 2. Une version réduite donne ensuite un seul point. Deux purges successives laissent zéro point. Après une interruption simulée du second lot, deux points avaient été écrits et la reprise en donne exactement trois. Lors d’un retrait concurrent, l’indexation renvoie 409 et la purge laisse zéro point.
+- **Parcours utilisateur.** Une Gateway de recette sur port temporaire a appelé le service d’ingestion sur 8001. Pour le PDF synthétique de 1 014 octets et deux pages, les uploads HTTP complets ont duré **0,746 s en UNIVERSITY** et **0,621 s en PERSONAL**. Chaque réponse 201 confirmait deux passages, concordant avec PostgreSQL (`ready`) et les deux points Qdrant. Le second étudiant a lu le guide (200) et reçu 404 pour le fichier personnel. Les deux retraits ont répondu 204, avec un comptage exact de zéro par identifiant. Le PDF sans texte a donné 422.
+- **Données existantes.** La collection applicative indiquait dix points avant la recette HTTP. Après nettoyage des seules données de recette, le comptage exact donne dix points répartis entre deux identifiants UNIVERSITY distincts, cinq chacun. Les essais de réindexation ont utilisé une collection temporaire dédiée.
+
+### Contrat à reprendre en mission 08.1
+
+Utiliser sur CPU `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`, révision `e8f8c211226b894fcb81acc59f3b34ba3efd5f42`, avec mean pooling et normalisation L2. Encoder directement la question. La fenêtre est de 128 tokens spéciaux compris. La collection `study_wizard_minilm_v1` utilise un vecteur dense sans nom de 384 dimensions, distance Cosine, un shard et une réplique. Ses trois index keyword portent sur `document_id`, `visibility` et `owner_id`.
+
+Le payload contient exactement `chunk_id`, `document_id`, `owner_id` (chaînes UUID), `visibility` (UNIVERSITY ou PERSONAL), `page_number` (entier à partir de 1) et `text` (texte du passage). L’ID du point est le même UUID que `chunk_id`, dérivé par UUIDv5 du document et de la paire page/position initiale en tokens. Le vecteur est porté par le point. Pour une citation, conserver `chunk_id`, `document_id` et `page_number`.
+
+Pour `POST /api/v1/search`, la Gateway authentifie le compte, résout en SQL les documents prêts, autorisés et non retirés, puis transmet `{question, requester_id, scope, document_ids}` à `POST /internal/v1/search` sur 8002. Une sélection autorisée vide termine le parcours avant Qdrant. Appliquer les conditions **avant le classement** dans la requête vectorielle. Exiger le bon corpus et un `document_id` dans la liste autorisée. Pour PERSONAL, exiger aussi `owner_id == requester_id`. Pour UNIVERSITY, le propriétaire désigne l’ADMIN déposant. Retourner `{passages: [{chunk_id, document_id, page_number, text, score}]}`. Le seuil de pertinence et le nombre maximal de passages restent à évaluer en 08.1. [Contrats HTTP](conception/api_contracts.md)
 
 ## Mission 06 — gestion des documents PDF dans la passerelle
 

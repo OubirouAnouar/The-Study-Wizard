@@ -69,6 +69,19 @@ Invoke-RestMethod http://127.0.0.1:8001/health
 
 Le Compose d’ingestion utilise `http://qdrant:6333` sur le réseau Docker de Qdrant. Il accepte les variables `QDRANT_COLLECTION`, `PDF_MAX_BYTES`, `CHUNK_TOKENS`, `CHUNK_OVERLAP` et `EMBEDDING_BATCH_SIZE` (16). Le Compose Qdrant accepte `QDRANT_PORT` pour le port hôte. La collection et ses index keyword sont initialisés au premier traitement. Le volume `model_cache` conserve les poids. Le volume `document_state` conserve les révocations et les verrous par document. Conserver ce volume avec les données Qdrant lors des redémarrages.
 
+### Redémarrer l’installation existante et préparer les captures
+
+Depuis la racine, avec Docker Desktop démarré, ces commandes réutilisent les conteneurs, les poids et les volumes existants. Lancer la dernière commande si la Gateway est arrêtée.
+
+```powershell
+docker compose --env-file .env -f infrastructure/postgres/compose.yaml up -d --wait
+docker compose -f infrastructure/qdrant/compose.yaml up -d --wait
+docker compose -f services/ingestion_service/compose.yaml up -d --no-build
+.\.venv\Scripts\python.exe -m services.api_gateway.app.main
+```
+
+Pour le rapport, utiliser un PDF de démonstration. Capturer la réponse 201 dans [Swagger Gateway](http://127.0.0.1:8000/docs) avec l’identifiant, `ready` et le nombre de passages. Dans [le dashboard Qdrant](http://127.0.0.1:6333/dashboard), capturer le profil de collection et le payload d’un point de ce même document. Dans [la console Qdrant](http://127.0.0.1:6333/dashboard#/console), capturer son comptage avant et après retrait. La [sonde ingestion](http://127.0.0.1:8001/health) et les résultats Pytest complètent ces captures. Cadrer les réponses pour exclure les jetons et les données étudiantes.
+
 ### Vérifier une indexation réelle
 
 1. Dans [Swagger Gateway](http://127.0.0.1:8000/docs), suivre la recette ADMIN ci-dessus avec un PDF de démonstration contenant du texte. Relever le `document_id`, le nombre de passages et l’état `ready`.
