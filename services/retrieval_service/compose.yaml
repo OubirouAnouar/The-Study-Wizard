@@ -1,0 +1,32 @@
+name: study-wizard-retrieval
+services:
+  retrieval:
+    build:
+      context: .
+      args:
+        PYTHON_RUNTIME: ${RETRIEVAL_PYTHON_RUNTIME:-study-wizard-ingestion-ingestion}
+    ports:
+      - "127.0.0.1:8002:8002"
+    environment:
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_COLLECTION: ${QDRANT_COLLECTION:-study_wizard_minilm_v1}
+      SEARCH_TOP_K: ${SEARCH_TOP_K:-5}
+      SEARCH_MIN_SCORE: ${SEARCH_MIN_SCORE:-0.40}
+      QDRANT_TIMEOUT_SECONDS: ${QDRANT_TIMEOUT_SECONDS:-8}
+    volumes:
+      - model_cache:/var/cache/model:ro
+    networks:
+      - vectors
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=2).close()"]
+      interval: 10s
+      timeout: 3s
+      retries: 8
+volumes:
+  model_cache:
+    external: true
+    name: study-wizard-ingestion_model_cache
+networks:
+  vectors:
+    external: true
+    name: study-wizard-vectors_default

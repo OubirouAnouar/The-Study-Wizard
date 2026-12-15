@@ -8,6 +8,7 @@ from time import monotonic, sleep
 from uuid import UUID, uuid4
 
 import httpx
+import pytest
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
@@ -33,7 +34,8 @@ def demo_pdf(phrases=("La passerelle controle les documents du cours.", "Les pas
     return out.getvalue()
 
 
-def test_gateway_index_sql_and_qdrant(db, tmp_path):
+@pytest.fixture
+def api(db, tmp_path):
     import socket
 
     with socket.socket() as sock:
@@ -55,13 +57,14 @@ def test_gateway_index_sql_and_qdrant(db, tmp_path):
                 sleep(.2)
             else:
                 raise AssertionError("La passerelle de recette ne répond pas.")
-            validate_uploads(api, db)
+            yield api
     finally:
         gateway.terminate()
         gateway.wait(timeout=15)
 
 
-def validate_uploads(api, db):
+@pytest.fixture
+def actors(api, db):
     password = secrets.token_urlsafe(24)
     admin, alice, bob = [f"{uuid4().hex}@example.org" for _ in range(3)]
     with transaction(db) as session:
@@ -74,7 +77,11 @@ def validate_uploads(api, db):
         token = api.post("/api/v1/auth/login", json={"email": email, "password": password}).raise_for_status().json()
         return {"Authorization": "Bearer " + token["access_token"]}
 
-    admin_headers, alice_headers, bob_headers = map(login, (admin, alice, bob))
+    return tuple(map(login, (admin, alice, bob)))
+
+
+def test_gateway_index_sql_and_qdrant(api, actors, db):
+    admin_headers, alice_headers, bob_headers = actors
     qdrant = os.getenv("QDRANT_URL", "http://127.0.0.1:6333")
     collection = os.getenv("QDRANT_COLLECTION", "study_wizard_minilm_v1")
     pdf = demo_pdf()
@@ -118,3 +125,35 @@ def validate_uploads(api, db):
             assert vectors.post(f"/collections/{collection}/points/count", json={"filter": selection, "exact": True}
                                 ).raise_for_status().json()["result"]["count"] == 0
             assert api.get(f"/api/v1/documents/{did}", headers=headers).status_code == 404
+
+
+def test_authenticated_search(api, actors):
+    admin, alice, bob = actors
+    path = "/api/v1/search"
+    request = {"scope": "PERSONAL", "question": "A quelle heure ouvre la bibliotheque le lundi ?"}
+    assert api.post(path, json=request).status_code == 401
+    assert api.post(path, headers=admin, json=request).status_code == 403
+    assert api.post(path, headers=alice, json=request | {"requester_id": str(uuid4())}).status_code == 422
+    pdf = demo_pdf(["La bibliotheque ouvre a neuf heures le lundi matin.",
+                    "La photosynthese transforme la lumiere en energie chimique."])
+    for scope, owner, upload in [("PERSONAL", alice, "/api/v1/me/documents"),
+                                 ("UNIVERSITY", admin, "/api/v1/university/documents")]:
+        doc = api.post(upload, headers=owner, files={"file": ("horaires.pdf", pdf, "application/pdf")}
+                       ).raise_for_status().json()["document_id"]
+        query = request | {"scope": scope, "document_ids": [doc]}
+        try:
+            for _ in range(3):
+                start = monotonic()
+                reply = api.post(path, headers=alice, json=query)
+                elapsed = monotonic() - start
+                hits = reply.raise_for_status().json()["passages"]
+                assert hits and all(hit["document_id"] == doc for hit in hits)
+                assert hits[0]["page_number"] == 1
+                print(f"{scope} {elapsed:.3f}s {hits}")
+            other = api.post(path, headers=bob, json=query)
+            assert other.status_code == (404 if scope == "PERSONAL" else 200)
+            if scope == "PERSONAL":
+                assert api.post(path, headers=bob, json=request).json() == {"passages": []}
+        finally:
+            assert api.delete(f"{upload}/{doc}", headers=owner).status_code == 204
+        assert api.post(path, headers=alice, json=query).status_code == 404

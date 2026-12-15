@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     postgres_password: SecretStr | None = None
     ingestion_service_url: HttpUrl = HttpUrl("http://localhost:8001")
     retrieval_service_url: HttpUrl = HttpUrl("http://localhost:8002")
+    retrieval_timeout_seconds: float = Field(default=60, gt=0, allow_inf_nan=False)
     generation_service_url: HttpUrl = HttpUrl("http://localhost:8003")
     health_timeout_seconds: float = Field(default=3, gt=0, allow_inf_nan=False)
     upload_dir: Path = Path(__file__).resolve().parents[4] / "data" / "uploads"

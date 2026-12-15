@@ -61,6 +61,27 @@ Les chemins ci-dessous sont complets. La passerelle propage l’identité vérif
 
 ### Transmission à Abdelghafor
 
+#### Génération interne, missions 08.2 et 08.3
+
+Le service sur 8003 reçoit une question nettoyée (1 à 4 000 caractères) et au plus 20 passages dans l’ordre du retrieval. Chaque passage conserve ses UUID `chunk_id` unique et `document_id`, sa page entière positive, son texte et son score fini. Le fournisseur reçoit uniquement la question, les numéros de référence internes et le texte des passages. La réponse publique du fournisseur est analysée en affirmations et listes de références entières. Le service refuse toute référence hors contexte, affirmation sans référence ou citation ajoutée directement dans son texte (502).
+
+En sortie de `POST /internal/v1/generate`, `answer` porte les marqueurs affichables. Le marqueur `[n]` désigne `cited_chunk_ids[n-1]`, dans l’ordre de première citation. La passerelle retrouvera le document et la page par cet UUID dans les passages autorisés. Plusieurs affirmations peuvent citer le même UUID. Les numéros du fournisseur restent internes.
+
+| Situation | Résultat |
+| --- | --- |
+| Retrieval retourne zéro passage | La future Gateway retourne le tour `no_context` avec message explicite et citations vides, sans appeler la génération. |
+| Un appel interne fournit explicitement zéro passage | 422 `EMPTY_CONTEXT` avec explication et `error.cited_chunk_ids: []`, sans appel au LLM. |
+| Passages présents, fournisseur indiquant une information insuffisante | 200 avec message d’insuffisance et `cited_chunk_ids: []`. La future Gateway pourra le persister comme `no_context`. |
+| Clé absente, accès refusé, quota atteint, indisponibilité | 503, respectivement `LLM_NOT_CONFIGURED`, `LLM_ACCESS_DENIED`, `LLM_RATE_LIMIT` ou `LLM_UNAVAILABLE`. |
+| Échéance dépassée | 504 `LLM_TIMEOUT`. |
+| Réponse tronquée, mal formée ou citation invalide | 502 `LLM_INVALID_RESPONSE`. |
+
+L’enveloppe d’erreur conserve le `request_id`. En 08.3, revalider en SQL les documents cités avant publication et enregistrer question, réponse et citations dans la même transaction. La sonde `GET /health` mesure la disponibilité HTTP du service indépendamment de l’accès au fournisseur.
+
+La mission 08.1 implémente les deux routes de recherche. La Gateway exige le JWT STUDENT, déduit `requester_id` du compte et relit les sources en SQL après la réponse. Une réponse amont invalide donne 502. La question nettoyée doit contenir entre 1 et 4 000 caractères. Les deux routes rejettent les propriétés inconnues. Une sélection omise est permise uniquement sur la route publique. Le service interne exige toujours une liste non vide d’UUID distincts et fait confiance à la Gateway pour son origine. En déploiement, réserver le port interne aux appelants autorisés ; la publication sur boucle locale sert à la démonstration.
+
+Les passages sont classés par score cosinus décroissant. Le service configure le nombre maximal de résultats (5 par défaut, plage 1–20) et le seuil de score. Une recherche réussie peut renvoyer `{"passages":[]}`. Pour la mission 08.2, transmettre les passages autorisés et leur question, contrôler que chaque `cited_chunk_id` appartient à ce contexte puis résoudre le document et la page côté Gateway. Un contexte vide produit `no_context` sans appel au LLM.
+
 Depuis la mission 07, un PDF sans couche texte exploitable reçoit 422 avec le code `PDF_NO_TEXT`. La passerelle conserve ce code et ajoute le `document_id` pour le suivi de l’import. La sonde d’ingestion porte le nom `Ingestion Service`. Le profil d’embedding et les paramètres de la collection sont décrits dans le [README](../../README.md#démarrer-ingestion-service-et-qdrant).
 
 Pour les deux imports, transmettre un seul champ multipart nommé `file`. La passerelle fixe les métadonnées d’autorisation, impose `PDF_MAX_BYTES` (20 Mio par défaut) et vérifie la structure PDF. Une confirmation d’index doit porter le document_id exact et un chunk_count entier strictement positif. Une réponse amont inexploitable donne 502. Après un échec d’indexation, l’enveloppe d’erreur contient document_id : utiliser la route retry. Une tentative indexing interrompue devient reprenable après le budget d’ingestion majoré de 30 secondes.

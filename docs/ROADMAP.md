@@ -15,4 +15,8 @@ Les pourcentages délimitent les étapes prévues. L’avancement constaté est 
 | 80–90 % | Déploiement, intégration et tests | La pile Compose fonctionne et les observations Pytest, Locust et pannes sont consignées. |
 | 90–100 % | Rapport, présentation et démonstration | Le rapport et les supports reprennent les résultats mesurés et la démonstration est répétée. |
 
-Au 14 décembre 2026, la mission 07.1 a vérifié les critères techniques des étapes 20–30 % et 30–40 % sur un import réel, avec réindexation, isolation et purge. La revue du binôme précède le lancement de 08.1 (recherche filtrée). Le jalon transversal de démarrage des quatre services reste ouvert. [Résultats et contrat de reprise](STATUS.md#mission-071--validation-finale)
+Au 15 décembre 2026, les quatre services ont répondu à leur sonde et la mission 08.2.1 a vérifié le critère technique de l’étape 50–60 % auprès de Groq. Les réponses française et anglaise citent les pages attendues de PDF fictifs. Le hors-sujet, le contexte vide et la conservation des dix points existants ont été contrôlés. La revue du binôme précède le lancement de 08.3. [Recette distante et mesures](STATUS.md#mission-0821--recette-groq-sur-pdf-fictifs)
+
+La mission 07.1 a vérifié les critères techniques des étapes 20–30 % et 30–40 % sur un import réel, avec réindexation, isolation et purge. [Résultats d’ingestion](STATUS.md#mission-071--validation-finale)
+
+Au 14 décembre 2026, la mission 08.1 satisfait le critère technique de l’étape 40–50 % sur des PDF de démonstration. La recette authentifiée vérifie le classement, le document, la page et l’isolation PERSONAL. La prochaine étape à faire valider par le binôme est 08.2, génération et citations à partir des passages autorisés. Le jalon transversal de démarrage des quatre services reste ouvert. [Mesures et format du contexte](STATUS.md#mission-081--retrieval-service)

@@ -1,6 +1,65 @@
-# État de The Study Wizard au 14 décembre 2026
+# État de The Study Wizard au 15 décembre 2026
 
-**Mission 07 validée techniquement.** Sur `feature/application` au commit `7b6d58f`, un import via la Gateway aboutit à une écriture réelle dans Qdrant. La recette de retrait confirme la purge. La validation du démarrage des quatre microservices ensemble reste ouverte. Le passage à la mission 08.1 reste soumis à la revue du binôme.
+**Mission 08.2 validée techniquement, fournisseur réel compris.** Le catalogue Groq authentifié a répondu 200 et confirmé la disponibilité du modèle configuré `openai/gpt-oss-20b`. Le conteneur Generation Service disposait déjà de la configuration et était healthy sur 8003.
+
+## Mission 08.2.1 — recette Groq sur PDF fictifs
+
+La recette existante `tests/integration/test_generation_recipe.py`, exécutée en mode `provider`, a réussi en **8,20 s** (1 test, 0 échec). Elle a importé le PDF via une Gateway de test avec base SQL isolée, retrouvé le texte de la page 1 par recherche authentifiée, obtenu une réponse distante et vérifié l’égalité exacte entre le UUID cité et celui du passage. Le retrait a répondu 204. Les 107 tests du bilan précédent n’ont pas été relancés pendant cette validation ciblée.
+
+| Appel de génération sur 8003, Groq compris | Résultat observé | Durée HTTP |
+| --- | --- | ---: |
+| Horaires du lundi, recette existante | « La bibliothèque ouvre à neuf heures le lundi. [1] », page 1 | 0,935 s |
+| Horaires du lundi, second PDF de démonstration | Même réponse en français, page 1 | 0,707 s |
+| Durée du prêt, question en anglais | « fourteen days [1] », page 2 | 0,732 s |
+| Masse de Neptune, avec un contexte de bibliothèque volontairement insuffisant | Message d’insuffisance, aucune citation | 0,903 s |
+
+Sur le second PDF `c4106fad-92f9-4faa-acab-1dd70e5c7d17`, les UUID cités ont été résolus dans les résultats réellement fournis au service. Le passage `5d0dd91e-2e4a-5d18-8d2b-a9b16b78d082` correspondait à l’ouverture à neuf heures, page 1, et `b6ab3d98-fdfa-57c5-b058-611e1166c5d2` au prêt de quatorze jours, page 2.
+
+La recherche sur Neptune a elle-même renvoyé zéro passage. Un appel direct avec une liste vide a donné **422 EMPTY_CONTEXT**, citations vides, en **0,013 s** sans solliciter le fournisseur. Cette mesure est exclue des quatre durées distantes. Après purge du second PDF de test (204), la collection applicative contenait les dix points initiaux avec la même empreinte SHA-256 avant et après les essais, vecteurs et payloads compris (`1ba3f77b6fcdee7c0cbfaf02d99156b247f5d0f818769fb3ddb3b308017fad3c`).
+
+## Mission 08.2 — Generation Service
+
+Le conteneur FastAPI sur 8003 utilise Chat Completions, avec `openai/gpt-oss-20b` sur Groq par défaut. Le catalogue officiel liste ce modèle de production et sa fiche documente le mode JSON et les capacités multilingues. L’accès du compte au modèle et la qualité des réponses en français et en anglais restent à vérifier avec une clé. [Catalogue Groq](https://console.groq.com/docs/models) · [Fiche modèle](https://console.groq.com/docs/model/openai/gpt-oss-20b)
+
+| Suite exécutée | Réussis | Échoués | Durée |
+| --- | ---: | ---: | ---: |
+| API Gateway | 43 | 0 | 16,51 s |
+| Ingestion | 11 | 0 | 21,70 s |
+| Retrieval | 18 | 0 | 14,58 s |
+| Recettes précédentes, indexation et recherche | 2 | 0 | 54,31 s |
+| Génération isolée, transport HTTP simulé, conteneur sans réseau | 32 | 0 | 1,14 s |
+| Recette HTTP réelle avec passage retrouvé et clé absente | 1 | 0 | 11,71 s |
+| **Total** | **107** | **0** | |
+
+Le test de citations simulé cite deux fois la deuxième source fournie. La réponse restitue un seul UUID, le bon document et la page 7 lors de la résolution dans le contexte. Les cas de référence inconnue, texte contenant une citation fabriquée, réponse tronquée, timeout, quota et accès refusé déclenchent les erreurs prévues. Le test de prompt vérifie que les consignes contenues dans un extrait restent des données dans le message utilisateur. La résistance effective du LLM aux injections et la fidélité des affirmations restent à évaluer sur le fournisseur réel.
+
+La recette locale a importé un PDF fictif via la Gateway de test. Retrieval a renvoyé le passage sur l’ouverture de la bibliothèque en page 1. Generation a reçu ce passage par HTTP et a répondu `503 LLM_NOT_CONFIGURED` en **0,010 s**. Le retrait du document de test a répondu 204. Aucun appel distant ni temps de génération LLM mesuré. Le [README](../README.md#démarrer-et-tester-generation-service) décrit la même recette en mode `provider` pour la validation restante.
+
+Pour 08.3, le contrat précise l’ordre des citations, leur résolution à partir des UUID autorisés et le traitement des contextes vides ou insuffisants. Le binôme doit encore valider la génération distante et le passage d’étape avant la persistance des conversations. [Contrats HTTP](conception/api_contracts.md)
+
+## Mission 08.1 — Retrieval Service
+
+Le conteneur Linux CPU utilise le snapshot local de MiniLM à la révision de l’ingestion, en lecture seule. La première recette avait révélé un appel de métadonnées du tokenizer malgré le mode hors ligne. L’ouverture du chemin local du snapshot a corrigé le chargement. La recherche utilise Qdrant v1.15.5 et la collection `study_wizard_minilm_v1` en 384 dimensions/Cosine. Les dix points, vecteurs et payloads ont la même empreinte SHA-256 avant et après recette (`1ba3f77b6fcdee7c0cbfaf02d99156b247f5d0f818769fb3ddb3b308017fad3c`).
+
+| Exécution finale | Réussis | Échoués | Durée |
+| --- | ---: | ---: | ---: |
+| Gateway | 43 | 0 | 27,77 s |
+| Ingestion sous Docker | 11 | 0 | 37,28 s |
+| Retrieval sous Docker, dont 3 tests sur collection Qdrant dédiée | 18 | 0 | 35,34 s |
+| Recettes HTTP complètes d’indexation et de recherche authentifiée | 2 | 0 | 42,72 s |
+| **Total** | **74** | **0** | |
+
+La Gateway refuse la recherche anonyme (401), ADMIN (403) et une identité fournie dans le corps (422). Les deux étudiants retrouvent le guide officiel. Seul le propriétaire retrouve le PDF personnel. Une sélection explicite privée d’un autre compte ou retirée donne 404. Une sélection personnelle implicite vide donne 200 avec zéro passage. Lors du test interne, la liste comprenait un document hors corpus et le PDF d’un autre propriétaire. Seuls les passages du périmètre demandé sont revenus. Les tests d’erreurs couvrent un port Qdrant sans serveur, une collection absente, un timeout de transport injecté et une panne d’encodage injectée.
+
+**Classement et seuil.** Sur trois phrases de démonstration, la question sur l’ouverture de la bibliothèque donne 0,753 pour les horaires et 0,447 pour le prêt de livres. Le meilleur score de la question sur un moteur diesel est 0,052. Le seuil configurable de 0,40 écarte cette question hors sujet. Le passage sur le prêt illustre la limite du seuil puisque le sujet est proche et que le texte ne donne pas l’horaire. L’évaluation sur de vrais questionnaires de cours reste ouverte. Le Top-K vaut 5 par défaut, avec plafond de configuration à 20.
+
+**Mesures HTTP via la Gateway.** Pour la question `A quelle heure ouvre la bibliotheque le lundi ?`, le premier appel PERSONAL avec chargement du modèle dure 10,145 s. À chaud, PERSONAL donne 0,426 et 0,593 s, puis UNIVERSITY 0,459, 0,533 et 0,438 s. Ces durées incluent les contrôles de la Gateway, le réseau, l’encodage et Qdrant. Réponse réelle sur le PDF synthétique UNIVERSITY retiré en fin de test :
+
+```json
+{"passages":[{"chunk_id":"a7537e5b-140d-5b04-bd09-7c732dfbb94e","document_id":"449cd892-2bf6-4e9b-a29d-c2688e3a007f","page_number":1,"text":"La bibliotheque ouvre a neuf heures le lundi matin.","score":0.7476902}]}
+```
+
+**Mission 08.2.** La Gateway pourra transmettre `{question, passages}` à la génération pour un contexte non vide. Celle-ci devra retourner `{answer, cited_chunk_ids}` avec des références appartenant au contexte. La Gateway revalidera les sources et résoudra les citations document/page avant publication. Le choix du fournisseur LLM et la validation du passage d’étape par le binôme restent ouverts. [Contrats REST](conception/api_contracts.md)
 
 ## Mission 07.1 — validation finale
 

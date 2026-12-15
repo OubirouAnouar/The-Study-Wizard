@@ -6,7 +6,7 @@ The Study Wizard permet de questionner deux corpus distincts : les guides offici
 
 ## Fonctionnement prévu
 
-Le frontend React et Tailwind CSS communiquera avec l’API Gateway. À l’import, le service d’ingestion extraira le texte avec PyMuPDF, le découpera par passages et indexera leurs embeddings dans Qdrant avec Sentence Transformers. Lors d’une question, le service de recherche retrouvera les passages autorisés et le service de génération les transmettra au LLM. Le choix entre Ollama et une API externe reste ouvert.
+Le frontend React et Tailwind CSS communiquera avec l’API Gateway. À l’import, l’ingestion extrait le texte avec PyMuPDF, le découpe par page et indexe les embeddings Sentence Transformers dans Qdrant. La recherche retrouve les passages autorisés. Le service de génération accepte ce contexte et dispose d’un client Groq configurable. L’orchestration du tour de conversation relève de la mission 08.3.
 
 Les quatre services Python et FastAPI communiqueront par HTTP. PostgreSQL conservera les données relationnelles. Le déploiement prévu utilise Docker Compose. Le binôme utilisera PlantUML pour la conception, Pytest et Locust pour les tests, puis Git et GitHub pour le versionnement.
 
@@ -102,6 +102,71 @@ docker compose -f services/ingestion_service/compose.yaml exec -T ingestion pyth
 docker compose -f services/ingestion_service/compose.yaml exec -T ingestion python -m pytest -q services/ingestion_service/tests/test_live_vectors.py
 .\.venv\Scripts\python.exe -m pytest -qs tests/integration/test_pdf_ingestion.py
 ```
+
+### Démarrer et tester la recherche sémantique
+
+Depuis la racine, utiliser PostgreSQL, Qdrant et le cache du modèle préparés en mission 07. Le build du retrieval réutilise les bibliothèques CPU de l’image locale d’ingestion. Le nouvel exécutable ne contient aucun import interservice. Sur un hôte sans cette image, la variable de build `RETRIEVAL_PYTHON_RUNTIME=python:3.13-slim-bookworm` permet une installation indépendante. Le cache du modèle est monté en lecture seule.
+
+```powershell
+docker compose --env-file .env -f infrastructure/postgres/compose.yaml up -d --wait
+docker compose -f infrastructure/qdrant/compose.yaml up -d --wait
+docker compose -f services/ingestion_service/compose.yaml up -d --no-build
+docker compose -f services/retrieval_service/compose.yaml up -d --build --wait
+Invoke-RestMethod http://127.0.0.1:8002/health
+.\.venv\Scripts\python.exe -m services.api_gateway.app.main
+```
+
+Pour les démarrages suivants, remplacer `--build` par `--no-build`. Dans un autre terminal, exécuter les suites avec les services démarrés.
+
+```powershell
+docker compose -f services/retrieval_service/compose.yaml exec -T retrieval python -m pytest -qs services/retrieval_service/tests
+.\.venv\Scripts\python.exe -m pytest -qs tests/integration/test_pdf_ingestion.py
+```
+
+Dans [Swagger Gateway](http://127.0.0.1:8000/docs), autoriser un JWT STUDENT. Pour reproduire l’exemple, importer un PDF personnel dont la première page contient « La bibliotheque ouvre a neuf heures le lundi matin. ». Envoyer ce corps à `POST /api/v1/search`. Pour limiter la recherche à cet import, ajouter `document_ids` avec son UUID dans un tableau.
+
+```json
+{"scope":"PERSONAL","question":"A quelle heure ouvre la bibliotheque le lundi ?"}
+```
+
+La passerelle transmet l’identité vérifiée et les documents autorisés au [service interne](http://127.0.0.1:8002/docs). La requête Qdrant applique la sélection et la visibilité avant le classement, ainsi que le propriétaire pour PERSONAL. La Gateway revérifie les documents retournés en SQL. Le port 8002 est publié sur la boucle locale pour la recette et son endpoint interne accepte l’identité transmise par son appelant. Réserver cet accès à la passerelle sur le réseau de déploiement. Le navigateur utilise exclusivement le port 8000.
+
+Le service limite la réponse avec `SEARCH_TOP_K` (5, configurable de 1 à 20) et `SEARCH_MIN_SCORE` (0,40 par défaut). Le délai Qdrant est réglable par `QDRANT_TIMEOUT_SECONDS` (8 s) et le budget HTTP côté Gateway par `RETRIEVAL_TIMEOUT_SECONDS` (60 s). Chaque passage contient le texte, le score, la page et les UUID du passage et du document. Une liste vide termine la recherche. [Résultats mesurés et exemple de réponse](docs/STATUS.md#mission-081--retrieval-service)
+
+### Démarrer et tester Generation Service
+
+Le service FastAPI sur 8003 appelle un fournisseur Chat Completions compatible OpenAI. Le modèle distant sélectionné est `openai/gpt-oss-20b` sur Groq. Son mode JSON permet de séparer le texte de chaque affirmation des références que le service doit vérifier. [Fiche du modèle Groq](https://console.groq.com/docs/model/openai/gpt-oss-20b)
+
+Depuis la racine, renseigner `LLM_API_KEY` dans le fichier local ignoré `.env` pour utiliser le fournisseur. Les autres paramètres sont `LLM_BASE_URL` (https://api.groq.com/openai/v1), `LLM_MODEL`, `LLM_TIMEOUT` (30 secondes), `LLM_MAX_TOKENS` (1 536 tokens de complétion) et `LLM_TEMPERATURE` (0,2). Après un changement de configuration, relancer le Compose. La clé reste dans l’environnement du seul service de génération.
+
+```powershell
+docker compose --env-file .env -f services/generation_service/compose.yaml up -d --build --wait
+Invoke-RestMethod http://127.0.0.1:8003/health
+docker build --target tests -t study-wizard-generation-tests services/generation_service
+docker run --rm --network none study-wizard-generation-tests
+```
+
+Dans [Swagger Generation](http://127.0.0.1:8003/docs), utiliser `POST /internal/v1/generate` avec ce contexte **fictif**. En utilisation réelle, la Gateway doit autoriser le corpus avant l’envoi. La question et le texte des extraits sélectionnés peuvent quitter la machine. Utiliser des données autorisées pour ce transfert. Les UUID, propriétaires, pages, scores, PDF complets, JWT et historiques restent hors de la requête fournisseur.
+
+```json
+{"question":"À quelle heure ouvre la bibliothèque le lundi ?","passages":[{"chunk_id":"11111111-1111-4111-8111-111111111111","document_id":"22222222-2222-4222-8222-222222222222","page_number":1,"text":"La bibliothèque ouvre à neuf heures le lundi matin.","score":0.75}]}
+```
+
+**Exemple de format attendu, illustratif.**
+
+```json
+{"answer":"La bibliothèque ouvre à 9 heures le lundi matin. [1]","cited_chunk_ids":["11111111-1111-4111-8111-111111111111"]}
+```
+
+Pour la recette distante, démarrer les dépendances des missions 07 et 08.1 et configurer la clé dans Generation Service. Cette commande crée un PDF synthétique dans une base de recette, le recherche via la Gateway, transmet son unique passage au service 8003, mesure la durée et vérifie la citation. Le PDF de test est retiré à la fin. Avec `missing-key` comme mode, la même recette vérifie le refus 503 sur une installation dépourvue de clé.
+
+```powershell
+$env:GENERATION_RECIPE = 'provider'
+.\.venv\Scripts\python.exe -m pytest -qs --tb=short tests/integration/test_generation_recipe.py
+Remove-Item Env:GENERATION_RECIPE
+```
+
+Le prompt sépare les règles système des extraits non fiables. L’application contrôle l’existence des références et construit les marqueurs elle-même. Une citation valide assure la traçabilité vers le passage. L’exactitude de l’affirmation et la résistance du modèle aux consignes incluses dans les PDF doivent aussi être évaluées sur des générations réelles.
 
 ## Organisation du dépôt
 
