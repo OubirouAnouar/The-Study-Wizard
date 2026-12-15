@@ -1,7 +1,7 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, PositiveInt, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, StringConstraints, field_validator
 
 
 class SearchRequest(BaseModel):
@@ -21,10 +21,17 @@ class SearchRequest(BaseModel):
 class Passage(BaseModel):
     chunk_id: UUID
     document_id: UUID
-    page_number: PositiveInt
-    text: str = Field(min_length=1)
+    page_number: int = Field(strict=True, ge=1)
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)]
     score: FiniteFloat
 
 
 class SearchResult(BaseModel):
-    passages: list[Passage]
+    passages: list[Passage] = Field(max_length=20)
+
+    @field_validator("passages")
+    @classmethod
+    def distinct_chunks(cls, value):
+        if len({p.chunk_id for p in value}) != len(value):
+            raise ValueError("Identifiant de passage dupliqué.")
+        return value

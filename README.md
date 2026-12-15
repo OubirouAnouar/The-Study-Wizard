@@ -6,7 +6,7 @@ The Study Wizard permet de questionner deux corpus distincts : les guides offici
 
 ## Fonctionnement prévu
 
-Le frontend React et Tailwind CSS communiquera avec l’API Gateway. À l’import, l’ingestion extrait le texte avec PyMuPDF, le découpe par page et indexe les embeddings Sentence Transformers dans Qdrant. La recherche retrouve les passages autorisés. Le service de génération accepte ce contexte et dispose d’un client Groq configurable. L’orchestration du tour de conversation relève de la mission 08.3.
+Le frontend React et Tailwind CSS communiquera avec l’API Gateway. À l’import, l’ingestion extrait le texte avec PyMuPDF, le découpe par page et indexe les embeddings Sentence Transformers dans Qdrant. La recherche retrouve les passages autorisés. Le service de génération accepte ce contexte et dispose d’un client Groq configurable. La Gateway orchestre le chat et conserve les conversations privées avec leurs citations dans PostgreSQL.
 
 Les quatre services Python et FastAPI communiqueront par HTTP. PostgreSQL conservera les données relationnelles. Le déploiement prévu utilise Docker Compose. Le binôme utilisera PlantUML pour la conception, Pytest et Locust pour les tests, puis Git et GitHub pour le versionnement.
 
@@ -179,6 +179,38 @@ Le prompt sépare les règles système des extraits non fiables. L’application
 | tests/ | Intégration, performance et tolérance aux pannes |
 | scripts/ | Scripts de développement |
 | docs/ | Conception, suivi, résultats et supports de soutenance |
+
+## Démonstration du chat dans Swagger
+
+Depuis la racine du dépôt, avec la configuration locale, la venv et les images de développement existantes, démarrer la pile sous PowerShell. La dernière commande lance la Gateway au premier plan sur le port 8000.
+
+```powershell
+docker compose --env-file .env -f infrastructure/postgres/compose.yaml up -d --wait
+docker compose -f infrastructure/qdrant/compose.yaml up -d --wait
+docker compose -f services/ingestion_service/compose.yaml up -d --no-build
+docker compose -f services/retrieval_service/compose.yaml up -d --no-build --wait
+docker compose --env-file .env -f services/generation_service/compose.yaml up -d --no-build --wait
+.\.venv\Scripts\python.exe -m alembic -c services/api_gateway/alembic.ini upgrade head
+.\.venv\Scripts\python.exe -m services.api_gateway.app.main
+```
+
+1. Ouvrir [Swagger Gateway](http://127.0.0.1:8000/docs). Créer un étudiant si nécessaire avec `POST /api/v1/auth/register`, se connecter avec `POST /api/v1/auth/login`, puis saisir son `access_token` dans **Authorize → BearerJWT**.
+2. Importer via `POST /api/v1/me/documents` un PDF fictif dont la première page indique « La bibliothèque ouvre à neuf heures le lundi matin. ». Vérifier `status: "ready"` et copier le `document_id`.
+3. Créer une conversation avec `POST /api/v1/conversations` et `{"title":"Horaires de la bibliothèque"}`. Copier le `conversation_id`.
+4. Dans `POST /api/v1/conversations/{conversation_id}/messages`, saisir cet identifiant et envoyer le JSON ci-dessous avec l’UUID du PDF. La réponse 201 contient la question, la réponse et ses citations. Pour une démonstration UNIVERSITY, utiliser un guide fictif publié par ADMIN, conserver le JWT étudiant et changer le corpus et l’UUID.
+5. Relire le tour avec `GET /api/v1/conversations/{conversation_id}/messages`. Le marqueur `[1]` correspond à `citations[0]`. Ouvrir le PDF via `GET /api/v1/documents/{document_id}/file` avec le JWT et afficher `page_number`. Une source retirée porte `available: false`.
+6. Vérifier la liste avec `GET /api/v1/conversations`. Un deuxième étudiant reçoit 404 pour l’historique du premier. Revenir au compte propriétaire pour supprimer la conversation avec `DELETE /api/v1/conversations/{conversation_id}`, puis retirer le PDF fictif avec la route documentaire du corpus.
+
+```json
+{"question":"À quelle heure ouvre la bibliothèque le lundi ?","scope":"PERSONAL","document_ids":["11111111-1111-4111-8111-111111111111"]}
+```
+
+Chaque question est autonome. Groq reçoit la question et les extraits nécessaires. L’historique reste dans PostgreSQL. Pour rejouer la recette sur des PDF synthétiques avec une Gateway HTTP sur port libre et une base PostgreSQL temporaire, exécuter les commandes suivantes.
+
+```powershell
+$env:GENERATION_RECIPE = 'provider'
+.\.venv\Scripts\python.exe -m pytest -qs tests/integration/test_chat_recipe.py
+```
 
 ## PostgreSQL de développement
 

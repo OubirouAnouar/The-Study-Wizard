@@ -15,6 +15,8 @@ Les pourcentages délimitent les étapes prévues. L’avancement constaté est 
 | 80–90 % | Déploiement, intégration et tests | La pile Compose fonctionne et les observations Pytest, Locust et pannes sont consignées. |
 | 90–100 % | Rapport, présentation et démonstration | Le rapport et les supports reprennent les résultats mesurés et la démonstration est répétée. |
 
+Le 15 décembre 2026, la mission 08.3 a vérifié le critère technique 60–70 % : chat HTTP authentifié, corpus PERSONAL et UNIVERSITY, génération Groq, citations ordonnées et historique privé transactionnel. Les 123 tests distincts réussissent. Le prochain jalon est la mission 09, frontend React, après validation du binôme. [Mesures du chat et bilan](STATUS.md#mission-083--chat-rag-et-conversations-privées)
+
 Au 15 décembre 2026, les quatre services ont répondu à leur sonde et la mission 08.2.1 a vérifié le critère technique de l’étape 50–60 % auprès de Groq. Les réponses française et anglaise citent les pages attendues de PDF fictifs. Le hors-sujet, le contexte vide et la conservation des dix points existants ont été contrôlés. La revue du binôme précède le lancement de 08.3. [Recette distante et mesures](STATUS.md#mission-0821--recette-groq-sur-pdf-fictifs)
 
 La mission 07.1 a vérifié les critères techniques des étapes 20–30 % et 30–40 % sur un import réel, avec réindexation, isolation et purge. [Résultats d’ingestion](STATUS.md#mission-071--validation-finale)

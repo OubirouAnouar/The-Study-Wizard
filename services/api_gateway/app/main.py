@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .core.config import Settings
 from .core.errors import register_errors
+from .api.conversations import router as conversations_router
 from .api.auth import router as auth_router
 from .api.documents import router as documents_router
 from .api.search import router as search_router
@@ -26,6 +27,7 @@ app.add_middleware(
 )
 register_errors(app)
 app.include_router(auth_router)
+app.include_router(conversations_router)
 app.include_router(documents_router)
 app.include_router(search_router)
 

@@ -133,10 +133,14 @@ class Citation(Base):
         ForeignKeyConstraint(["document_id", "audience"], ["documents.document_id", "documents.audience"]),
         CheckConstraint("audience = 'UNIVERSITY' OR audience = owner_id::text", name="permitted_audience"),
         UniqueConstraint("message_id", "chunk_id"),
+        UniqueConstraint("message_id", "position"),
+        CheckConstraint("position >= 1", name="positive_citation_position"),
         CheckConstraint("page_number >= 1", name="positive_page"),
         CheckConstraint("outcome = 'answered'", name="answered_only"),
     )
     audience: Mapped[str]
+    position: Mapped[int | None]
+    passage: Mapped[str | None]
     citation_id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     message_id: Mapped[UUID]
     course_id: Mapped[UUID | None]  # Valeur historique de 0001.

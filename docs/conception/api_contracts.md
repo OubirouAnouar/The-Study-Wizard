@@ -12,7 +12,7 @@ Les paramètres entre accolades sont des identifiants de chemin obligatoires. Sa
 | Document | document_id, visibility, filename, status (indexing, ready ou failed), chunk_count (entier, 0 avant confirmation), error_code (chaîne ou null) |
 | Conversation | conversation_id, title, created_at (date UTC au format ISO 8601) |
 | Passage | chunk_id (UUID), document_id, page_number, text, score (nombre) |
-| Citation | chunk_id, document_id, page_number |
+| Citation | chunk_id, document_id, page_number, available (booléen), filename et passage (texte ou null) |
 | Message | message_id, position, role, text, outcome (answered, no_context ou null pour la question), citations (tableau de Citation) |
 | Tour | conversation_id, messages (question puis réponse, au format Message) |
 | Vie | service (nom du composant), status (up) |
@@ -40,9 +40,15 @@ Préfixe `/api/v1` pour toutes les lignes de cette table. Les codes spécifiques
 | POST /search | STUDENT, {question, scope, document_ids?} | 200 {passages: Passage[]} | 403 rôle, 404 sélection inaccessible, 409 sélection non prête, 422 scope invalide, 503/504 |
 | POST /conversations | STUDENT, {title} | 201 Conversation privée | 403, 422 |
 | GET /conversations | STUDENT | 200 {items: Conversation[]} du compte | 403, 503 |
+| GET /conversations/{conversation_id} | STUDENT propriétaire | 200 Conversation | 403 rôle, 404 conversation inaccessible |
+| DELETE /conversations/{conversation_id} | STUDENT propriétaire, sans corps | 204 après suppression transactionnelle des citations, messages et conversation | 403 rôle, 404 conversation inaccessible |
 | GET /conversations/{conversation_id}/messages | STUDENT propriétaire | 200 {items: Message[]} par position croissante | 403 rôle, 404 conversation inaccessible |
 | POST /conversations/{conversation_id}/messages | STUDENT propriétaire, {question, scope, document_ids?} | 201 Tour avec citations ou no_context | 403, 404, 409, 422, 502 réponse invalide, 503/504 |
 | GET /status | Jeton, aucun paramètre | 200 {status, services} | 401 |
+
+Le titre comporte 1 à 200 caractères. La liste des conversations est triée par création décroissante et l’historique par position croissante. Le tour renvoie exactement deux messages. Le marqueur `[n]` désigne `citations[n-1]`. Le client peut afficher le nom, la page et l’extrait directement. Si `available` vaut false, afficher « source retirée » et désactiver l’ouverture. Le nom et l’extrait sont alors null. Une ancienne citation peut avoir un extrait null. La suppression d’une conversation conserve les documents du corpus.
+
+Chaque question est indépendante. La Gateway transmet les passages autorisés au service de génération. Seuls la question, les références numériques et les extraits nécessaires sont envoyés à Groq. Un échec amont ou SQL annule le tour. Une citation inconnue, dupliquée ou incohérente avec les marqueurs entraîne 502. Une indisponibilité ou un quota épuisé entraîne 503, un délai dépassé 504. Le délai Gateway pour la génération est configurable avec `GENERATION_TIMEOUT_SECONDS` (45 s par défaut). Après une interruption réseau, relire l’historique avant de proposer une nouvelle soumission.
 
 Le scope obligatoire d’une question est UNIVERSITY ou PERSONAL. L’absence de document_ids sélectionne tous les documents prêts et non retirés du corpus permis. La sélection explicite doit être non vide, sans doublons et entièrement autorisée. Un document retiré ou hors périmètre renvoie le même 404 qu’une ressource absente. Une liste autorisée vide termine le parcours avant Qdrant. La suppression logique reste visible au backend pour permettre une reprise de purge par le même DELETE. Une citation historique peut référencer un document retiré, dont l’ouverture est refusée.
 
@@ -65,13 +71,13 @@ Les chemins ci-dessous sont complets. La passerelle propage l’identité vérif
 
 Le service sur 8003 reçoit une question nettoyée (1 à 4 000 caractères) et au plus 20 passages dans l’ordre du retrieval. Chaque passage conserve ses UUID `chunk_id` unique et `document_id`, sa page entière positive, son texte et son score fini. Le fournisseur reçoit uniquement la question, les numéros de référence internes et le texte des passages. La réponse publique du fournisseur est analysée en affirmations et listes de références entières. Le service refuse toute référence hors contexte, affirmation sans référence ou citation ajoutée directement dans son texte (502).
 
-En sortie de `POST /internal/v1/generate`, `answer` porte les marqueurs affichables. Le marqueur `[n]` désigne `cited_chunk_ids[n-1]`, dans l’ordre de première citation. La passerelle retrouvera le document et la page par cet UUID dans les passages autorisés. Plusieurs affirmations peuvent citer le même UUID. Les numéros du fournisseur restent internes.
+En sortie de `POST /internal/v1/generate`, `answer` porte les marqueurs affichables. Le marqueur `[n]` désigne `cited_chunk_ids[n-1]`, dans l’ordre de première citation. La passerelle retrouve le document et la page par cet UUID dans les passages autorisés. Plusieurs affirmations peuvent citer le même UUID. Les numéros du fournisseur restent internes.
 
 | Situation | Résultat |
 | --- | --- |
-| Retrieval retourne zéro passage | La future Gateway retourne le tour `no_context` avec message explicite et citations vides, sans appeler la génération. |
+| Retrieval retourne zéro passage | La Gateway retourne le tour `no_context` avec message explicite et citations vides, sans appeler la génération. |
 | Un appel interne fournit explicitement zéro passage | 422 `EMPTY_CONTEXT` avec explication et `error.cited_chunk_ids: []`, sans appel au LLM. |
-| Passages présents, fournisseur indiquant une information insuffisante | 200 avec message d’insuffisance et `cited_chunk_ids: []`. La future Gateway pourra le persister comme `no_context`. |
+| Passages présents, fournisseur indiquant une information insuffisante | 200 avec message d’insuffisance et `cited_chunk_ids: []`. La Gateway le persiste comme `no_context`. |
 | Clé absente, accès refusé, quota atteint, indisponibilité | 503, respectivement `LLM_NOT_CONFIGURED`, `LLM_ACCESS_DENIED`, `LLM_RATE_LIMIT` ou `LLM_UNAVAILABLE`. |
 | Échéance dépassée | 504 `LLM_TIMEOUT`. |
 | Réponse tronquée, mal formée ou citation invalide | 502 `LLM_INVALID_RESPONSE`. |
@@ -99,54 +105,54 @@ Les deux DELETE utilisent le même contrat interne de purge. La révocation SQL 
 Exemple de métadonnées retournées après l’envoi multipart de cours.pdf dans la collection officielle. Chaque bloc représente un corps HTTP indépendant.
 
 ```json
-{"document_id":"d1","visibility":"UNIVERSITY","filename":"cours.pdf","status":"ready","chunk_count":3,"error_code":null}
+{"document_id":"dda05931-e472-48ba-8a21-4797d3174b81","visibility":"UNIVERSITY","filename":"cours.pdf","status":"ready","chunk_count":3,"error_code":null}
 ```
 
-Le frontend envoie une question à POST /api/v1/conversations/v1/messages.
+Le frontend envoie une question à POST /api/v1/conversations/b61f1535-a7f7-464b-b59f-4048392681aa/messages.
 
 ```json
-{"question":"Quel rôle joue la passerelle ?","scope":"UNIVERSITY","document_ids":["d1"]}
+{"question":"Quel rôle joue la passerelle ?","scope":"UNIVERSITY","document_ids":["dda05931-e472-48ba-8a21-4797d3174b81"]}
 ```
 
 Après autorisation, la passerelle appelle Retrieval Service.
 
 ```json
-{"question":"Quel rôle joue la passerelle ?","requester_id":"u1","scope":"UNIVERSITY","document_ids":["d1"]}
+{"question":"Quel rôle joue la passerelle ?","requester_id":"d32c12b8-7d37-4ca2-ba86-dcfd18425d67","scope":"UNIVERSITY","document_ids":["dda05931-e472-48ba-8a21-4797d3174b81"]}
 ```
 
 Réponse de recherche, également utilisée pour la recherche documentaire publique.
 
 ```json
-{"passages":[{"chunk_id":"230859dc-7141-5521-9818-bc87f06ad520","document_id":"d1","page_number":4,"text":"La passerelle orchestre les appels aux services.","score":0.81}]}
+{"passages":[{"chunk_id":"230859dc-7141-5521-9818-bc87f06ad520","document_id":"dda05931-e472-48ba-8a21-4797d3174b81","page_number":4,"text":"La passerelle orchestre les appels aux services.","score":0.81}]}
 ```
 
 Requête de génération puis réponse interne.
 
 ```json
-{"question":"Quel rôle joue la passerelle ?","passages":[{"chunk_id":"230859dc-7141-5521-9818-bc87f06ad520","document_id":"d1","page_number":4,"text":"La passerelle orchestre les appels aux services.","score":0.81}]}
+{"question":"Quel rôle joue la passerelle ?","passages":[{"chunk_id":"230859dc-7141-5521-9818-bc87f06ad520","document_id":"dda05931-e472-48ba-8a21-4797d3174b81","page_number":4,"text":"La passerelle orchestre les appels aux services.","score":0.81}]}
 ```
 
 ```json
-{"answer":"Elle orchestre les appels aux services.","cited_chunk_ids":["230859dc-7141-5521-9818-bc87f06ad520"]}
+{"answer":"Elle orchestre les appels aux services. [1]","cited_chunk_ids":["230859dc-7141-5521-9818-bc87f06ad520"]}
 ```
 
-La passerelle retourne le tour après son enregistrement. Le frontend peut ouvrir /api/v1/documents/d1/file avec authentification et afficher la page 4.
+La passerelle retourne le tour après son enregistrement. Le frontend peut ouvrir /api/v1/documents/dda05931-e472-48ba-8a21-4797d3174b81/file avec authentification et afficher la page 4.
 
 ```json
-{"conversation_id":"v1","messages":[
-  {"message_id":"m1","position":1,"role":"user","text":"Quel rôle joue la passerelle ?","outcome":null,"citations":[]},
-  {"message_id":"m2","position":2,"role":"assistant","text":"Elle orchestre les appels aux services.","outcome":"answered","citations":[{"chunk_id":"230859dc-7141-5521-9818-bc87f06ad520","document_id":"d1","page_number":4}]}
+{"conversation_id":"b61f1535-a7f7-464b-b59f-4048392681aa","messages":[
+  {"message_id":"b404f05b-e30a-4d56-8204-9a750ddc3f66","position":1,"role":"user","text":"Quel rôle joue la passerelle ?","outcome":null,"citations":[]},
+  {"message_id":"23585327-3bc0-4a14-9b83-a74bdad77459","position":2,"role":"assistant","text":"Elle orchestre les appels aux services. [1]","outcome":"answered","citations":[{"chunk_id":"230859dc-7141-5521-9818-bc87f06ad520","document_id":"dda05931-e472-48ba-8a21-4797d3174b81","page_number":4,"available":true,"filename":"cours.pdf","passage":"La passerelle orchestre les appels aux services."}]}
 ]}
 ```
 
-Pour `no_context`, la réponse du tour porte un texte explicite, `outcome: "no_context"` et `citations: []`. Aucun appel de génération n’est nécessaire.
+Pour `no_context`, la réponse du tour porte un texte explicite, `outcome: "no_context"` et `citations: []`. Un contexte vide court-circuite la génération. Un contexte récupéré mais jugé insuffisant par le fournisseur produit également ce résultat.
 
 ## Erreurs et limites temporelles
 
 Toutes les routes applicatives utilisent la même enveloppe d’erreur. Les champs obligatoires sont code, message et request_id. Sur un échec d’import après réservation, document_id est ajouté pour permettre de consulter la liste. Les messages publics ne contiennent ni secrets ni traces internes.
 
 ```json
-{"error":{"code":"INDEX_UNAVAILABLE","message":"L’indexation du document est indisponible.","request_id":"r17","document_id":"d1"}}
+{"error":{"code":"INDEX_UNAVAILABLE","message":"L’indexation du document est indisponible.","request_id":"r17","document_id":"dda05931-e472-48ba-8a21-4797d3174b81"}}
 ```
 
 401 signale un jeton absent, invalide ou expiré sur les routes protégées. 422 signale aussi un champ requis absent ou invalide. 502 signale une réponse amont inexploitable, 503 une dépendance indisponible (y compris PostgreSQL pour les opérations SQL) et 504 une échéance amont dépassée. Une erreur interne imprévue donne 500 avec l’enveloppe commune. Le navigateur prévoit une marge supérieure au délai global de la passerelle. Un timeout après écriture peut laisser le résultat inconnu pour le client. Avant une relance manuelle, relire la liste des documents ou l’historique. Aucun POST public n’est rejoué automatiquement.

@@ -1,5 +1,35 @@
 # État de The Study Wizard au 15 décembre 2026
 
+## Mission 08.3 — Chat RAG et conversations privées
+
+**Validation technique réussie le 15 décembre 2026 sur `feature/application`.** Les six opérations de conversation sont disponibles dans Swagger sur 8000. L’étudiant choisit son corpus à chaque question. Le tour, ses deux messages et ses références ordonnées sont écrits dans une transaction. La Gateway vérifie le propriétaire avant les appels HTTP, puis verrouille la conversation et revalide les documents avant l’écriture. Les références sont résolues depuis les passages autorisés. Le texte et le nom d’une source retirée sont masqués dans les citations historiques.
+
+La migration additive `0004` conserve le rang de chaque nouvelle citation et l’extrait associé. Les valeurs manquantes restent null pour les citations antérieures. La base de développement est en révision `0004 (head)` et `alembic check` confirme la concordance avec les modèles.
+
+| Suite | Tests réussis |
+| --- | ---: |
+| Gateway sur PostgreSQL temporaire, dont 15 nouveaux tests | 58 |
+| Ingestion, dont index réel | 11 |
+| Retrieval, dont recherche réelle | 18 |
+| Generation avec fournisseur simulé | 32 |
+| Intégration HTTP, dont les deux recettes Groq | 4 |
+| **Total distinct** | **123** |
+
+Aucun échec. Les tests Gateway couvrent les accès croisés, la révocation pendant la génération, les références et marqueurs invalides, l’insuffisance de contexte, les indisponibilités, le quota, les délais, les écritures concurrentes et le rollback après l’insertion SQL d’une citation. Les 61 tests Docker des services internes ont émis le même avertissement de dépréciation Starlette/AnyIO dans leurs suites respectives.
+
+**Recette réelle.** Une instance HTTP de la Gateway sur port libre a utilisé une base PostgreSQL temporaire migrée et les trois services existants sur 8001–8003, avec leurs véritables embeddings, Qdrant et Groq (`openai/gpt-oss-20b`). Deux étudiants authentifiés et un ADMIN de recette ont servi aux essais. Deux formulations portant sur des horaires fictifs ont été envoyées dans chacun des deux corpus. Mesures côté client du POST complet, écriture SQL comprise, lors de la dernière exécution dédiée du test (14,67 s au total).
+
+| Corpus | Question 1 | Question 2 |
+| --- | ---: | ---: |
+| PERSONAL | 1,585 s | 1,518 s |
+| UNIVERSITY | 1,858 s | 1,619 s |
+
+Moyenne des quatre tours : **1,645 s**. Exemple réel sur PERSONAL : « La bibliothèque ouvre à neuf heures le lundi. [1] ». La citation référence `recette-personal.pdf`, page 1, document `e4fa69af-5ac5-487b-a683-55e0c393fac6`, passage `a0cdd3fc-c121-5edf-b4dd-fdedc0d1771c`, texte « La bibliotheque ouvre a neuf heures le lundi matin. ». Les quatre réponses et leurs citations ont été relues en SQL, puis les huit messages relus par HTTP. Le second étudiant a obtenu 404 en lecture, écriture et suppression sur la conversation d’autrui et en sélectionnant le PDF privé depuis sa propre conversation.
+
+Les conversations et les PDF fictifs ont été retirés, puis la base temporaire a été supprimée par la fixture. L’empreinte SHA-256 de la liste JSON canonique des dix points Qdrant (UUID, vecteurs et payloads) était identique avant les suites et après nettoyage : `cfbf44a9e7488a03950cc97c397bceb4c71331559fb076bc7ff07f2a6c60f66b`.
+
+**Point ouvert.** Chaque question est autonome. Le binôme peut maintenant valider le passage à la mission 09 sur la procédure Swagger du README et le contrat d’affichage des citations. Le frontend reste à réaliser.
+
 **Mission 08.2 validée techniquement, fournisseur réel compris.** Le catalogue Groq authentifié a répondu 200 et confirmé la disponibilité du modèle configuré `openai/gpt-oss-20b`. Le conteneur Generation Service disposait déjà de la configuration et était healthy sur 8003.
 
 ## Mission 08.2.1 — recette Groq sur PDF fictifs

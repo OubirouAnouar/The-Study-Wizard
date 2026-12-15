@@ -19,7 +19,7 @@ from services.api_gateway.app.repositories.conversations import student_conversa
 def test_migration_and_connection(db):
     assert database_available(db)
     with transaction(db) as session:
-        assert session.scalar(text("SELECT version_num FROM alembic_version")) == "0003"
+        assert session.scalar(text("SELECT version_num FROM alembic_version")) == "0004"
     catalog = inspect(db)
     assert set(catalog.get_table_names()) == set(Base.metadata.tables) | {"alembic_version"}
     for table in Base.metadata.sorted_tables:

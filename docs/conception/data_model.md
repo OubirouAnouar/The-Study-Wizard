@@ -1,4 +1,4 @@
-# Modèle des données · révision 0002
+# Modèle des données · révision 0004
 
 | Entité | Propriété et relations |
 | --- | --- |
@@ -12,6 +12,8 @@
 PostgreSQL calcule sur Document les clés internes uploader_role et audience à partir de visibility et owner_id. Des contraintes composées contrôlent le rôle du déposant et la cohérence des citations. La passerelle vérifie en plus l’état de publication au moment de servir une source. Un retrait conserve la provenance historique en SQL. L’interface indique « source retirée » sans fournir d’accès au fichier.
 
 La migration associe les anciens comptes au rôle STUDENT et les anciens documents à PERSONAL. Elle retrouve les propriétaires depuis les modules et les propage aux conversations, messages et citations. Les identifiants et les anciennes colonnes de module sont conservés. Une rétrogradation automatique perdrait le sens des guides officiels et est désactivée.
+
+La révision 0004 ajoute à Citation le rang `position` (positif et unique par réponse) et le texte `passage`. Cela permet de retrouver l’ordre des marqueurs et l’extrait après relecture de l’historique. Les deux champs sont facultatifs pour préserver les lignes historiques. La Gateway renseigne les deux pour chaque nouvelle citation et vérifie la disponibilité du document avant de servir son nom ou son extrait.
 
 ## Données vectorielles
 
