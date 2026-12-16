@@ -27,24 +27,25 @@ node "Machine hôte" {
       node "Generation Service\n8003" as S #E6EFF5
       database "PostgreSQL\n5432" as P
       database "Qdrant\n6333" as Q
-      node "Fournisseur LLM\nOllama · 11434 (option)" as LocalLLM #F1F3F5
+      folder "Cache MiniLM CPU" as Model
     }
     folder "pdf_data" as V
     folder "postgres_data" as VP
     folder "qdrant_data" as VQ
   }
 }
-cloud "Fournisseur LLM\nAPI distante (option)" as RemoteLLM
+cloud "Fournisseur LLM\nGroq · gpt-oss-20b" as RemoteLLM
 E --> B
 B --> F : HTTP · 8080 → 80\nfichiers statiques
-B --> G : HTTP · 8000 → 8000\nAPI publique
+F --> G : /api/ · proxy HTTP → gateway:8000
 G --> I : HTTP
 G --> R : HTTP
 G --> S : HTTP
 G --> P : SQL
 I --> Q : HTTP
 R --> Q : HTTP
-S ..> LocalLLM : HTTP
+I --> Model : lecture / initialisation
+R --> Model : lecture
 S ..> RemoteLLM : HTTPS
 G --> V : montage
 P --> VP : montage

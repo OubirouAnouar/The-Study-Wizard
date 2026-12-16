@@ -4,11 +4,32 @@
 
 The Study Wizard permet de questionner deux corpus distincts : les guides officiels publiés par l’université et les PDF personnels du compte étudiant. Chaque réponse documentaire renvoie au fichier et à la page utilisés.
 
-## Fonctionnement prévu
+## Démonstration intégrée
 
-Le frontend React et Tailwind CSS communiquera avec l’API Gateway. À l’import, l’ingestion extrait le texte avec PyMuPDF, le découpe par page et indexe les embeddings Sentence Transformers dans Qdrant. La recherche retrouve les passages autorisés. Le service de génération accepte ce contexte et dispose d’un client Groq configurable. La Gateway orchestre le chat et conserve les conversations privées avec leurs citations dans PostgreSQL.
+Depuis la racine, utiliser Docker Desktop ou Docker Engine avec Compose v2 récent (prise en charge de `additional_contexts`) et Python 3. Sur une autre machine, cloner le dépôt, sélectionner la branche intégrée puis exécuter :
 
-Les quatre services Python et FastAPI communiqueront par HTTP. PostgreSQL conservera les données relationnelles. Le déploiement prévu utilise Docker Compose. Le binôme utilisera PlantUML pour la conception, Pytest et Locust pour les tests, puis Git et GitHub pour le versionnement.
+```sh
+python scripts/prepare_demo.py config
+```
+
+Renseigner `LLM_API_KEY` dans le fichier local `.env`. Le script prépare des secrets PostgreSQL et JWT propres à la démonstration. Le premier build CPU et le téléchargement du MiniLM nécessitent Internet et plusieurs Go d’espace disque. Groq requiert Internet à chaque génération.
+
+```sh
+docker volume create study-wizard-ingestion_model_cache
+docker compose up -d --build --wait
+python scripts/prepare_demo.py accounts
+docker compose ps
+```
+
+Sur le poste de soutenance déjà construit, utiliser `docker compose up -d --no-build --wait`. L’application s’ouvre sur [localhost:8080](http://localhost:8080), Swagger sur [localhost:8100/docs](http://localhost:8100/docs). Nginx transmet les appels API sur la même origine. Le développement séparé conserve le port 8000. Pour arrêter la démonstration, `docker compose stop` préserve tous les volumes. Les données du projet Compose final sont isolées du corpus de développement. Le cache MiniLM peut être réutilisé d’une installation locale existante.
+
+Le parcours vidéo et les PDF synthétiques sont dans [DEMO.md](docs/DEMO.md). Les résultats datés figurent dans [STATUS.md](docs/STATUS.md).
+
+## Fonctionnement
+
+Le frontend React utilise Vite et les styles CSS réalisés par Abdelghafor. Il communique avec l’API Gateway. À l’import, l’ingestion extrait le texte avec PyMuPDF, le découpe par page et indexe les embeddings Sentence Transformers dans Qdrant. La recherche retrouve les passages autorisés. Le service de génération accepte ce contexte et dispose d’un client Groq configurable. La Gateway orchestre le chat et conserve les conversations privées avec leurs citations dans PostgreSQL.
+
+Les quatre services FastAPI communiquent par HTTP. PostgreSQL conserve les données relationnelles. Le dépôt contient les contrats REST, les sources PlantUML et les suites Pytest.
 
 ## Accès et gestion des documents
 
@@ -211,6 +232,18 @@ Chaque question est autonome. Groq reçoit la question et les extraits nécessai
 $env:GENERATION_RECIPE = 'provider'
 .\.venv\Scripts\python.exe -m pytest -qs tests/integration/test_chat_recipe.py
 ```
+
+## Rotation des identifiants locaux
+
+La démonstration utilise `FINAL_DB_PASSWORD` et `FINAL_JWT_SECRET` générés indépendamment des anciens identifiants de développement. Les identifiants des comptes dans `.env.demo-accounts` restent privés. Sur l’ancienne pile locale, le script suivant change le mot de passe du rôle avec libpq, vérifie une nouvelle connexion SQL et le rejet de l’ancien mot de passe, puis remplace atomiquement la configuration locale. La rotation de JWT invalide les anciennes sessions au redémarrage de la Gateway. Conserver le volume PostgreSQL existant.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/rotate_dev_credentials.py
+docker compose --env-file .env -f infrastructure/postgres/compose.yaml up -d --wait
+.\.venv\Scripts\python.exe -m services.api_gateway.app.core.database
+```
+
+Redémarrer ensuite la Gateway de développement sur 8000. Si une interruption brutale laisse `.env.rotation-pending`, conserver ce fichier privé et vérifier lequel des deux jeux de paramètres ouvre une connexion avant de reprendre. Si une URL SQL externe remplace les paramètres locaux, effectuer la rotation auprès de cette base et mettre à jour sa configuration privée. La commande interactive `\password` de psql évite d’écrire un mot de passe en clair dans l’historique de commandes. [Documentation PostgreSQL](https://www.postgresql.org/docs/18/sql-alterrole.html)
 
 ## PostgreSQL de développement
 

@@ -96,8 +96,8 @@ export const api = {
     create: (title) => json('/conversations', { method: 'POST', body: { title } }),
     remove: (id) => json(`/conversations/${id}`, { method: 'DELETE' }),
     messages: async (id) => (await json(`/conversations/${id}/messages`)).items,
-    ask: (id, question, scope) =>
-      json(`/conversations/${id}/messages`, { method: 'POST', body: { question, scope } }),
+    ask: (id, question, scope, documentId) =>
+      json(`/conversations/${id}/messages`, { method: 'POST', body: { question, scope, ...(documentId ? { document_ids: [documentId] } : {}) } }),
   },
 };
 

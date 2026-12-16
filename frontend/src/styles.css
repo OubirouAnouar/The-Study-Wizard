@@ -146,7 +146,7 @@ input::placeholder, textarea::placeholder { color: #8f82b8; }
 .chat-side { padding: 16px; overflow-y: auto; }
 .side-title { margin: 18px 0 8px; font-size: 1.05rem; color: var(--gold); }
 .conv-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.conv-list li { display: flex; align-items: stretch; border-radius: 12px; }
+.conv-list li { min-width: 0; display: flex; align-items: stretch; border-radius: 12px; }
 .conv-list li.active { background: var(--card-2); box-shadow: inset 0 0 0 1px var(--gold); }
 .conv-item { flex: 1; min-width: 0; text-align: left; background: none; border: 0; color: var(--text); font: inherit; padding: 8px 10px; cursor: pointer; border-radius: 12px; display: flex; flex-direction: column; }
 .conv-item:hover { background: var(--card-2); }
@@ -181,6 +181,7 @@ input::placeholder, textarea::placeholder { color: #8f82b8; }
 .scope-btn { font: inherit; font-weight: 700; color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 0.3em 1em; cursor: pointer; }
 .scope-btn:hover { color: var(--text); }
 .scope-btn.on { color: #2a1650; background: var(--gold); border-color: var(--gold); }
+.composer select { max-width: 100%; background: var(--card); color: var(--text); font: inherit; border-radius: 8px; border: 1px solid var(--line); padding: 4px 8px; margin-bottom: 6px; }
 .composer-row { display: flex; gap: 10px; align-items: flex-end; }
 .composer-row textarea { resize: none; flex: 1; }
 

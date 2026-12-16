@@ -68,6 +68,8 @@ package "PostgreSQL · API Gateway" {
     audience
     outcome
     document_id <<FK>>
+    position
+    passage
     chunk_id
     page_number
   }

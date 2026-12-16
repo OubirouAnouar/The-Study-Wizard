@@ -1,5 +1,7 @@
 # Feuille de route
 
+Le 16 décembre, le frontend du binôme, le déploiement à sept conteneurs et la simulation de panne ont fait l’objet de la recette finale. La prochaine étape est la validation du binôme, la vidéo puis le rapport limité à vingt pages. [Bilan et mesures](STATUS.md) · [Scénario de démonstration](DEMO.md)
+
 Les pourcentages délimitent les étapes prévues. L’avancement constaté est consigné dans [le suivi](STATUS.md).
 
 | Plage | Étape | Critère de passage |

@@ -1,4 +1,66 @@
-# État de The Study Wizard au 15 décembre 2026
+# État de The Study Wizard au 16 décembre 2026
+
+## Intégration finale
+
+Branche locale `feature/integration-final`. Anouar a porté le backend sur `feature/application`, jusqu’au commit chat `a9ce1c5`. Le commit React `4aa03ce` d’Abdelghafor (`abdelkf`) en descend directement. L’intégration a conservé son historique, ses écrans et son design. Les adaptations finales portent sur le choix facultatif du document, la navigation pendant une génération, le déploiement et la recette.
+
+| Vérification exécutée le 16 décembre | Résultat |
+| --- | --- |
+| Gateway, droits, transactions et pannes sur PostgreSQL temporaire | 58 réussis |
+| Ingestion, dont indexation CPU/Qdrant | 11 réussis |
+| Retrieval, dont Qdrant réel | 18 réussis |
+| Generation, fournisseur simulé | 32 réussis |
+| Intégration HTTP, dont les deux recettes Groq | 4 réussis |
+| **Total Pytest distinct** | **123 réussis, 0 échec** |
+| Build frontend | Vite 5.4.21, 46 modules, JS 59,82 kB gzip |
+| Déploiement local | Sept conteneurs sains, frontend 8080 et Swagger 8100. Images IA et cache préexistants réutilisés. Deux nouvelles images construites. |
+| PostgreSQL | La base finale est en révision 0004 (head), sans écart détecté par Alembic. Rotation du mot de passe du rôle de développement sur son volume existant, connexion avec le nouveau mot de passe vérifiée, ancien refusé, clé JWT renouvelée. |
+| UML | Six sources rendues et six SVG contrôlés dans `docs/conception/diagrams/exports`. |
+
+Le démarrage global a été répété avec `docker compose up -d --no-build --wait`. Le préflight CORS de développement pour Authorization et Content-Type depuis localhost:5173 a renvoyé 200. L’installation intégrale depuis des caches vides sur une deuxième machine reste à vérifier.
+
+**Validation de l’interface.** Le parcours Chrome a utilisé l’application React construite et les véritables endpoints derrière Nginx. Connexions ADMIN/STUDENT, import par les deux interfaces, changement de corpus et de document, deux réponses Groq, ouverture du PDF cité à la page 1, relecture après actualisation, suppression de la conversation et retour à la connexion sur JWT invalide ont été vérifiés. Les captures utilisent exclusivement les comptes et documents fictifs. L’inscription STUDENT et un JWT effectivement expiré sont également couverts par Pytest.
+
+**Contrôle avant publication.** L’analyse locale a parcouru les 11 commits et 192 blobs accessibles par les références Git. La recherche des secrets locaux connus, des formats de clés usuels et d’affectations directes suspectes n’a signalé aucun résultat. Aucun PDF, fichier .env ou capture historique ne figurait parmi ces blobs. Les deux PDF et les deux captures ajoutés pour la démonstration ont été relus visuellement. Cette vérification couvre les références récupérées et les fichiers présents, sans prétendre détecter tout secret arbitraire.
+
+### Fichiers de l’intégration finale
+
+| Ensemble | Fichiers ajoutés ou modifiés |
+| --- | --- |
+| Configuration | `compose.yaml`, `.env.example`, `.gitignore` |
+| Frontend | `frontend/Dockerfile`, `frontend/.dockerignore`, `frontend/nginx.conf`, `frontend/src/api.js`, `frontend/src/pages/Chat.jsx`, `frontend/src/styles.css` |
+| Gateway | `services/api_gateway/Dockerfile`, `services/api_gateway/.dockerignore` |
+| Exploitation | `scripts/prepare_demo.py`, `scripts/check_distributed.py`, `scripts/rotate_dev_credentials.py` |
+| Documentation | `README.md`, `docs/DEMO.md`, `docs/STATUS.md`, `docs/ROADMAP.md`, et sous `docs/conception/` : `architecture.md`, `api_contracts.md`, `data_model.md`, `failure_analysis.md` |
+| Diagrammes | Sources `architecture.puml`, `deployment.puml`, `data_model.puml` et six exports SVG : architecture, déploiement, modèle de données, ingestion, RAG et cas d’utilisation |
+| Supports fictifs | `docs/demo/guide-universitaire.pdf`, `docs/demo/cours-personnel.pdf`, `docs/screenshots/final-admin.png`, `docs/screenshots/final-student.png` |
+
+### Mesures pour le rapport
+
+La recette `scripts/check_distributed.py` a utilisé le proxy du frontend, les deux PDF fictifs d’une page, deux comptes authentifiés, PostgreSQL, Qdrant, MiniLM sur CPU et le modèle distant Groq. Seul le chronométrage de génération isolée commence dans le conteneur Gateway. Il inclut le réseau jusqu’au service de génération et à Groq.
+
+| Mesure observée | Durée | Résultat |
+| --- | ---: | --- |
+| Premier import UNIVERSITY après démarrage | 31,174 s | 1 passage prêt |
+| Premier appel de recherche après démarrage | 28,116 s | Page 1 retrouvée |
+| Import PERSONAL suivant | 0,549 s | 1 passage prêt |
+| Recherche PERSONAL suivante | 0,331 s | Page 1 retrouvée |
+| Tour HTTP complet UNIVERSITY | 1,569 s | Neuf heures le lundi, guide p. 1 |
+| Tour HTTP complet PERSONAL | 0,821 s | Plusieurs copies des données, cours p. 1 |
+| Génération isolée | 0,662 s | Réponse Groq |
+| Deux recherches lancées simultanément | 0,597 et 1,295 s | 2 HTTP 200 |
+| Question hors sujet | 0,786 s | Tour `no_context` |
+| Question pendant l’arrêt de Generation | 4,576 s | HTTP 503, historique identique |
+| Recherche pendant l’arrêt | 0,421 s | HTTP 200 |
+| Tour après redémarrage de Generation | 1,047 s | HTTP 201 avec citation |
+
+Les premières mesures incluent notamment le chargement du modèle dans chaque processus. Les deux corpus et les formulations diffèrent. Cette recette sur une machine de développement, à faible concurrence et sur deux documents, ne permet pas d’isoler le seul effet du cache, d’estimer un percentile ni de conclure sur la capacité en charge.
+
+### Recherche et limites
+
+Les deux PDF rédigés en phrases donnent des citations vérifiables. La cause du `no_context` observé sur la liste ADIA reste indéterminée. Une ligne de tableau extraite sans ses en-têtes, un nom propre peu descriptif ou un écart de langue peuvent réduire la pertinence. Le seuil cosinus reste à 0,40 et le top-k à 5 par défaut. Pour diagnostiquer un cas autorisé, vérifier successivement le corpus, `ready`, le texte extrait par page et les résultats de `POST /api/v1/search` sur le seul document. Utiliser une liste fictive pour toute reproduction publique. Les questions de chat restent indépendantes.
+
+
 
 ## Mission 08.3 — Chat RAG et conversations privées
 

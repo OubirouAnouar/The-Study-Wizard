@@ -25,6 +25,8 @@ build/
 # Documents et données de travail
 *.pdf
 *.PDF
+!/docs/demo/guide-universitaire.pdf
+!/docs/demo/cours-personnel.pdf
 /data/uploads/*
 !/data/uploads/.gitkeep
 /data/processed/*

@@ -15,7 +15,7 @@ skinparam sequenceGroupBackgroundColor #EDF2F5
 title The Study Wizard — Architecture logique et interfaces
 left to right direction
 actor "ADMIN ou STUDENT" as E
-component "Frontend\nReact · Tailwind CSS" as F #F1F3F5
+component "Frontend\nReact · Vite" as F #F1F3F5
 component "API Gateway · 8000\nDroits, documents et conversations" as G #DBEAF3
 component "Ingestion Service · 8001\nExtraction, découpage, embeddings" as I #E6EFF5
 component "Retrieval Service · 8002\nEncodage et recherche filtrée" as R #E6EFF5
@@ -23,7 +23,7 @@ component "Generation Service · 8003\nPrompt et contrôle des références" as 
 database "PostgreSQL\nDonnées relationnelles" as P
 database "Qdrant\nPassages et vecteurs" as Q
 folder "Volume PDF\nOriginaux" as V #E6F2ED
-cloud "Fournisseur LLM\nOllama ou API distante" as L
+cloud "Fournisseur LLM\nGroq · gpt-oss-20b" as L
 E --> F : utilise
 F --> G : REST / HTTP\nJSON ou PDF
 G --> P : SQL / TCP

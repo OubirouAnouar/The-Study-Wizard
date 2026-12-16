@@ -1,0 +1,107 @@
+name: study-wizard-final
+x-http-health: &health
+  interval: 8s
+  timeout: 5s
+  retries: 20
+  start_period: 15s
+
+services:
+  postgres:
+    image: postgres:18@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+    environment: &database
+      POSTGRES_USER: ${POSTGRES_USER:-study_wizard}
+      POSTGRES_DB: ${POSTGRES_DB:-the_study_wizard}
+      POSTGRES_PASSWORD: ${FINAL_DB_PASSWORD:?run prepare_demo.py config}
+    volumes: [postgres_data:/var/lib/postgresql]
+    healthcheck:
+      <<: *health
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+
+  qdrant:
+    image: qdrant/qdrant:v1.15.5
+    volumes: [qdrant_data:/qdrant/storage]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "bash", "-ec", "exec 3<>/dev/tcp/127.0.0.1/6333; printf 'GET /readyz HTTP/1.0\\r\\n\\r\\n' >&3; read -r line <&3; [[ $$line == *' 200 '* ]]"]
+
+  ingestion:
+    image: study-wizard-ingestion-ingestion
+    build: ./services/ingestion_service
+    environment:
+      QDRANT_URL: http://qdrant:6333
+    volumes: [model_cache:/var/cache/model, ingestion_state:/var/lib/ingestion]
+    depends_on:
+      qdrant: {condition: service_healthy}
+    command:
+      - sh
+      - -ec
+      - |
+        python -c 'from services.ingestion_service.app.processors.embeddings import Encoder, Settings; Encoder(Settings()).load()' || python -m services.ingestion_service.app.processors.embeddings
+        exec python -m uvicorn services.ingestion_service.app.main:app --host 0.0.0.0 --port 8001
+    healthcheck:
+      <<: *health
+      start_period: 120s
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:8001/health',timeout=3)"]
+
+  retrieval:
+    image: study-wizard-retrieval-retrieval
+    build:
+      context: ./services/retrieval_service
+      additional_contexts:
+        ingestion_base: service:ingestion
+      args: {PYTHON_RUNTIME: ingestion_base}
+    environment:
+      QDRANT_URL: http://qdrant:6333
+    volumes: [model_cache:/var/cache/model:ro]
+    depends_on:
+      ingestion: {condition: service_healthy}
+    healthcheck:
+      <<: *health
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:8002/health',timeout=3)"]
+
+  generation:
+    image: study-wizard-generation-generation
+    build: {context: ./services/generation_service, target: service}
+    environment:
+      LLM_API_KEY: ${LLM_API_KEY:?required}
+      LLM_MODEL: ${LLM_MODEL:-openai/gpt-oss-20b}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.groq.com/openai/v1}
+    healthcheck:
+      <<: *health
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:8003/health',timeout=3)"]
+
+  gateway:
+    build: ./services/api_gateway
+    environment:
+      <<: *database
+      POSTGRES_HOST: postgres
+      JWT_SECRET: ${FINAL_JWT_SECRET:?run prepare_demo.py config}
+      UPLOAD_DIR: /var/lib/pdf
+      INGESTION_SERVICE_URL: http://ingestion:8001
+      RETRIEVAL_SERVICE_URL: http://retrieval:8002
+      GENERATION_SERVICE_URL: http://generation:8003
+    volumes: [pdf_data:/var/lib/pdf]
+    ports: ["127.0.0.1:${FINAL_GATEWAY_PORT:-8100}:8000"]
+    depends_on:
+      postgres: {condition: service_healthy}
+    healthcheck:
+      <<: *health
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:8000/health',timeout=3)"]
+
+  frontend:
+    build: ./frontend
+    ports: ["127.0.0.1:${FINAL_FRONTEND_PORT:-8080}:80"]
+    depends_on:
+      gateway: {condition: service_healthy}
+    healthcheck:
+      <<: *health
+      test: ["CMD","wget","-q","-O","/dev/null","http://127.0.0.1/"]
+
+volumes:
+  model_cache:
+    name: study-wizard-ingestion_model_cache
+    external: true
+  postgres_data: {}
+  qdrant_data: {}
+  ingestion_state: {}
+  pdf_data: {}

@@ -15,6 +15,8 @@ La migration associe les anciens comptes au rôle STUDENT et les anciens documen
 
 La révision 0004 ajoute à Citation le rang `position` (positif et unique par réponse) et le texte `passage`. Cela permet de retrouver l’ordre des marqueurs et l’extrait après relecture de l’historique. Les deux champs sont facultatifs pour préserver les lignes historiques. La Gateway renseigne les deux pour chaque nouvelle citation et vérifie la disponibilité du document avant de servir son nom ou son extrait.
 
+Le projet Compose final utilise une base de démonstration dédiée en révision `0004`. Les volumes SQL, PDF, état d’ingestion et Qdrant forment un jeu de données à restaurer de façon cohérente.
+
 ## Données vectorielles
 
 Un point porte un chunk_id UUID, un embedding et un payload document_id, visibility, owner_id, page_number, text. Pour UNIVERSITY, owner_id identifie l’admin déposant et ne limite pas le lectorat. Pour PERSONAL, il constitue un filtre obligatoire. Les anciens points dépourvus de visibility sont exclus jusqu’à réindexation de leurs PDF en PERSONAL. [Contrat d’intégration](api_contracts.md) · [Diagramme](diagrams/source/data_model.puml)

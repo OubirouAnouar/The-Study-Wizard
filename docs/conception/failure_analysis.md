@@ -1,6 +1,8 @@
 # Analyse des pannes et vérifications prévues
 
-**État de la mission.** Les mécanismes ci-dessous sont des choix de conception. Les tests décrivent des expériences à réaliser après implémentation. Les tests locaux de la passerelle couvrent notamment les délais des sondes et une base inaccessible. Les essais distribués avec les services IA et les mesures de charge restent à réaliser.
+**Expérience intégrée du 16 décembre 2026.** Generation a été arrêté par Docker Compose pendant une question pertinente sur le PDF personnel fictif. La Gateway a retourné HTTP 503 en 4,576 s. L’historique relu était identique. Gateway, Ingestion, Retrieval et Qdrant ont répondu 200 à leurs sondes. Une recherche authentifiée a réussi en 0,421 s. Après redémarrage du seul conteneur Generation, un tour complet a renvoyé 201 avec une citation en 1,047 s. Le script restaure le service dans un bloc `finally`. [Recette reproductible](../../scripts/check_distributed.py)
+
+**Prévisions initiales.** Les mécanismes ci-dessous sont des choix de conception. Les tests décrivent des expériences à réaliser après implémentation. Les tests locaux de la passerelle couvrent notamment les délais des sondes et une base inaccessible. Les essais distribués avec les services IA et les mesures de charge restent à réaliser.
 
 | Scénario | Composant | Impact | Détection prévue | Stratégie prévue | Comportement attendu | Test futur |
 | --- | --- | --- | --- | --- | --- | --- |

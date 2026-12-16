@@ -1,6 +1,6 @@
 # Contrats HTTP prévus pour la V1
 
-Les routes ci-dessous constituent la proposition de contrat. Les exemples sont fictifs. Le frontend utilise exclusivement l’API Gateway sur le port 8000. Les services internes acceptent les appels de la passerelle sur le réseau de service. Les routes applicatives sont versionnées. Chaque appel propage un identifiant de requête dans `X-Request-ID`.
+Les routes ci-dessous constituent la proposition de contrat. Les exemples sont fictifs. En développement, le frontend utilise la Gateway sur 8000. Dans le Compose racine, il appelle `/api/v1` sur sa propre origine via Nginx. Swagger utilise le port hôte 8100. Les services internes acceptent les appels de la passerelle sur le réseau de service. Les routes applicatives sont versionnées. Chaque appel propage un identifiant de requête dans `X-Request-ID`.
 
 ## Conventions
 

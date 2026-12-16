@@ -63,6 +63,19 @@ export default function Chat() {
   const [messages, setMessages] = useState([]);
   const [msgLoading, setMsgLoading] = useState(false);
   const [scope, setScope] = useState('UNIVERSITY');
+  const [documents, setDocuments] = useState([]);
+  const [documentId, setDocumentId] = useState('');
+  useEffect(() => {
+    let current = true;
+    setDocuments([]);
+    setDocumentId('');
+    const source = scope === 'PERSONAL' ? api.mine : api.university;
+    source.list().then((items) => {
+      if (current) setDocuments(items.filter((item) => item.status === 'ready'));
+    }).catch((e) => { if (current) setError(e.message); });
+    return () => { current = false; };
+  }, [scope]);
+
   const [question, setQuestion] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
@@ -125,7 +138,7 @@ export default function Chat() {
 
   async function send() {
     const q = question.trim();
-    if (!q || sending) return;
+    if (!q || sending || msgLoading) return;
     setSending(true);
     setError('');
     setQuestion('');
@@ -139,7 +152,7 @@ export default function Chat() {
         setActiveId(convId);
         setConversations((l) => [conv, ...l]);
       }
-      const turn = await api.conversations.ask(convId, q, scope);
+      const turn = await api.conversations.ask(convId, q, scope, documentId);
       setMessages((m) => [...m.filter((x) => x.message_id !== 'pending'), ...turn.messages]);
     } catch (e) {
       const unsure = e.status === 0 || e.status >= 500;
@@ -164,7 +177,7 @@ export default function Chat() {
   return (
     <div className="chat">
       <aside className={`chat-side${historyOpen ? ' open' : ''}`}>
-        <button className="btn primary block" onClick={newChat}>New chat</button>
+        <button className="btn primary block" disabled={sending} onClick={newChat}>New chat</button>
         <h2 className="side-title">History</h2>
         {listLoading ? (
           <Spinner small label="Loading history…" />
@@ -174,11 +187,11 @@ export default function Chat() {
           <ul className="conv-list">
             {conversations.map((c) => (
               <li key={c.conversation_id} className={c.conversation_id === activeId ? 'active' : ''}>
-                <button className="conv-item" onClick={() => openConversation(c.conversation_id)}>
+                <button className="conv-item" disabled={sending} onClick={() => openConversation(c.conversation_id)}>
                   <span className="conv-title">{c.title}</span>
                   <span className="muted small">{fmtDate(c.created_at)}</span>
                 </button>
-                <button className="conv-del" onClick={() => removeConversation(c)} aria-label={`Delete ${c.title}`}>🗑</button>
+                <button className="conv-del" disabled={sending} onClick={() => removeConversation(c)} aria-label={`Delete ${c.title}`}>🗑</button>
               </li>
             ))}
           </ul>
@@ -226,16 +239,24 @@ export default function Chat() {
           <div className="scope" role="radiogroup" aria-label="Where should the wizard look?">
             {SCOPES.map((s) => (
               <button key={s.value} role="radio" aria-checked={scope === s.value}
-                      className={`scope-btn${scope === s.value ? ' on' : ''}`} onClick={() => setScope(s.value)}>
+                      className={`scope-btn${scope === s.value ? ' on' : ''}`} disabled={sending} onClick={() => setScope(s.value)}>
                 <span aria-hidden="true">{s.icon}</span> {s.label}
               </button>
             ))}
           </div>
+          {documents.length > 0 && (
+            <label className="small">Document{' '}
+              <select aria-label="Document" value={documentId} disabled={sending} onChange={(e) => setDocumentId(e.target.value)}>
+                <option value="">All documents in this collection</option>
+                {documents.map((d) => <option key={d.document_id} value={d.document_id}>{d.filename}</option>)}
+              </select>
+            </label>
+          )}
           <div className="composer-row">
             <textarea rows={2} maxLength={4000} value={question} disabled={sending}
                       placeholder={scope === 'UNIVERSITY' ? 'Ask about the university guides…' : 'Ask about your own PDFs…'}
                       onChange={(e) => setQuestion(e.target.value)} onKeyDown={onKeyDown} />
-            <button className="btn primary" onClick={send} disabled={sending || !question.trim()}>Ask</button>
+            <button className="btn primary" onClick={send} disabled={sending || msgLoading || !question.trim()}>Ask</button>
           </div>
         </div>
       </section>

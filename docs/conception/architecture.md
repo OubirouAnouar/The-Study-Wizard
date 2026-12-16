@@ -2,7 +2,7 @@
 
 | Composant | Responsabilité et interfaces |
 | --- | --- |
-| Frontend React et Tailwind CSS | Connexion commune, publication des guides pour ADMIN, chat et PDF personnels pour STUDENT. Seule l’API Gateway reçoit ses requêtes métier. |
+| Frontend React, Vite et CSS | Connexion commune, publication des guides pour ADMIN, chat et PDF personnels pour STUDENT. Seule l’API Gateway reçoit ses requêtes métier. |
 | API Gateway · 8000 | Vérifie le compte, applique les droits, conserve les PDF et l’historique, orchestre l’indexation, la recherche, la génération et les retraits. Seul client applicatif de PostgreSQL. |
 | Ingestion Service · 8001 | Reçoit les PDF en multipart, extrait avec PyMuPDF, découpe par page, encode et écrit dans Qdrant. Supprime les points par document sur ordre interne de la passerelle. |
 | Retrieval Service · 8002 | Encode la question avec le même profil que l’ingestion et recherche dans la liste autorisée en appliquant les filtres de visibilité et de propriétaire. |
@@ -17,4 +17,4 @@ Pour un retrait officiel, la passerelle valide ADMIN et inscrit deleted_at en tr
 
 ## Déploiement et exploitation
 
-Compose conserve les quatre conteneurs FastAPI autonomes, le frontend, PostgreSQL et Qdrant, avec volumes persistants et fournisseur LLM local ou distant. Le déploiement intégré limite la publication de ports au frontend et à la passerelle. Le Compose PostgreSQL de développement publie aussi son port sur la boucle locale pour IntelliJ. Les sondes HTTP, les budgets de temps, les réponses d’erreur corrélées et les tests distribués restent prévus. [Architecture](diagrams/source/architecture.puml) · [Déploiement](diagrams/source/deployment.puml) · [Pannes](failure_analysis.md)
+Le Compose racine déploie sept conteneurs. Nginx sert React sur 8080 et transmet `/api/` à `gateway:8000`. Swagger utilise le port hôte 8100. Les trois pairs FastAPI, PostgreSQL et Qdrant restent sur le réseau Docker. Seul Generation contacte Groq. Les données de démonstration disposent de volumes distincts du développement. Ingestion et Retrieval réutilisent le même cache CPU MiniLM, avec une révision fixe et 384 dimensions. Le déploiement intégré limite la publication de ports au frontend et à la passerelle. Le Compose PostgreSQL de développement publie aussi son port sur la boucle locale pour IntelliJ. La Gateway applique Alembic au démarrage et propage un identifiant de requête aux pairs. [Architecture](diagrams/source/architecture.puml) · [Déploiement](diagrams/source/deployment.puml) · [Pannes](failure_analysis.md)
